@@ -1,13 +1,20 @@
-const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain } = require('electron')
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage } = require('electron')
 const path = require('path')
+const fs = require('fs')
 
 // API: без basic-auth в URL (fetch её игнорирует), через заголовок.
-// Креды можно переопределить env (MEOW_BASE_URL / MEOW_BASIC_USER / MEOW_BASIC_PASS),
-// по умолчанию — прод miew.ru. В exe креды вшиты (см. TODO: окно первого входа).
+// Креды берутся так: env MEOW_BASIC_USER/MEOW_BASIC_PASS (dev) → config.json
+// в userData (шифруется Electron safeStorage) → если ничего нет, при старте
+// показывается окно первого входа. В коде кредов НЕТ (инцидент 2026-11-03).
 const MEOW_API = process.env.MEOW_BASE_URL || 'https://miew.ru'
-const MEOW_BASIC_USER = process.env.MEOW_BASIC_USER || 'meow'
-const MEOW_BASIC_PASS = process.env.MEOW_BASIC_PASS || '0000'
-const AUTH_HEADER = 'Basic ' + Buffer.from(MEOW_BASIC_USER + ':' + MEOW_BASIC_PASS).toString('base64')
+
+const ENV_USER = process.env.MEOW_BASIC_USER || null
+const ENV_PASS = process.env.MEOW_BASIC_PASS || null
+
+let storedUser = null // логин из config.json (userData)
+let storedPass = null
+let loginWindow = null // окно первого входа / смены пользователя
+let pollTimer = null
 
 const IS_DEV = process.argv.includes('--dev')
 
@@ -29,16 +36,85 @@ try {
   console.log('[auto-launch] не работает, пропускаем')
 }
 
+// ─── Креды: config.json в userData ───
+
+function configPath() {
+  return path.join(app.getPath('userData'), 'config.json')
+}
+
+// Загружает сохранённые креды (safeStorage-шифрованный json)
+function loadStoredCreds() {
+  storedUser = storedPass = null
+  try {
+    const raw = JSON.parse(fs.readFileSync(configPath(), 'utf8'))
+    let creds = null
+    if (raw.enc) {
+      if (safeStorage.isEncryptionAvailable()) {
+        creds = JSON.parse(safeStorage.decryptString(Buffer.from(raw.enc, 'base64')))
+      }
+    } else if (raw.user && raw.pass) {
+      // фолбэк для систем без шифрования
+      creds = raw
+    }
+    if (creds && creds.user && creds.pass) {
+      storedUser = String(creds.user)
+      storedPass = String(creds.pass)
+    }
+  } catch { /* нет конфига или битый — ок, спросим через окно входа */ }
+}
+
+function saveCreds(user, pass) {
+  storedUser = user
+  storedPass = pass
+  try {
+    if (safeStorage.isEncryptionAvailable()) {
+      const enc = safeStorage.encryptString(JSON.stringify({ user, pass }))
+      fs.writeFileSync(configPath(), JSON.stringify({ enc: enc.toString('base64') }), 'utf8')
+    } else {
+      fs.writeFileSync(configPath(), JSON.stringify({ user, pass }), 'utf8')
+    }
+  } catch (e) {
+    console.error('[config] не удалось сохранить креды', e)
+  }
+}
+
+function clearStoredCreds() {
+  storedUser = storedPass = null
+  try { fs.unlinkSync(configPath()) } catch {}
+}
+
+// env переопределяет конфиг (для dev); иначе — сохранённые
+function getAuth() {
+  const user = ENV_USER || storedUser
+  const pass = ENV_PASS || storedPass
+  if (!user || !pass) return null
+  return { user, pass }
+}
+
+function getAuthHeader() {
+  const a = getAuth()
+  return a ? 'Basic ' + Buffer.from(a.user + ':' + a.pass).toString('base64') : null
+}
+
+// 401 от API: креды не подходят — сбрасываем сохранённые и переспрашиваем
+function handleAuthRejected() {
+  if (!ENV_USER && !ENV_PASS) clearStoredCreds() // env-креды окном не починить
+  requireLogin('Неверный логин или пароль 🥺')
+}
+
 // Универсальный помощник для запросов к API
 async function api(pathname, options = {}) {
+  const auth = getAuthHeader()
+  if (!auth) throw new Error('нет сохранённых кредов — нужен вход')
   const r = await fetch(`${MEOW_API}${pathname}`, {
     ...options,
     headers: {
-      Authorization: AUTH_HEADER,
+      Authorization: auth,
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
   })
+  if (r.status === 401) handleAuthRejected()
   return r
 }
 
@@ -159,6 +235,65 @@ ipcMain.on('win:hide', () => {
   if (mainWindow) mainWindow.hide()
 })
 
+// ─── Окно первого входа / смены пользователя ───
+
+// Показывает окно входа. error — сообщение (например, «неверные креды»)
+function requireLogin(error) {
+  if (loginWindow && !loginWindow.isDestroyed()) {
+    loginWindow.show()
+    loginWindow.focus()
+    return
+  }
+  loginWindow = new BrowserWindow({
+    width: 360,
+    height: 500,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    show: false,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    backgroundColor: '#FFF5F7',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'login', 'preload.js'),
+    },
+  })
+  loginWindow.loadFile(path.join(__dirname, 'login', 'index.html'), {
+    query: {
+      user: storedUser || '',
+      error: error || '',
+    },
+  })
+  loginWindow.once('ready-to-show', () => loginWindow.show())
+  loginWindow.on('closed', () => { loginWindow = null })
+}
+
+ipcMain.handle('login:submit', async (_event, user, pass) => {
+  user = String(user || '').trim()
+  pass = String(pass || '')
+  if (!user || !pass) return { ok: false, error: 'заполни оба поля 🌸' }
+  saveCreds(user, pass)
+  const w = loginWindow
+  loginWindow = null
+  if (w) w.close()
+  onLoginSuccess()
+  return { ok: true }
+})
+
+// Креды приняли/сменили: пересоздаём борду и виджеты с новой авторизацией
+function onLoginSuccess() {
+  for (const [, w] of [...widgetWindows]) w.close()
+  widgetWindows.clear()
+  if (mainWindow) {
+    mainWindow.destroy()
+    mainWindow = null
+  }
+  startApp()
+}
+
 // B10: виджет запрашивает свой таск из кэша при старте (не делает свой HTTP-запрос)
 ipcMain.handle('get-task', async (_event, taskId) => {
   if (!taskId) return null
@@ -268,6 +403,7 @@ ipcMain.handle('postpone-task', async (event, taskId) => {
 
 // Опрос API: показать виджеты для todo-задач + B10: пушить данные в виджеты
 async function pollWidgets() {
+  if (!getAuthHeader()) return // ещё не залогинились — не дёргаем API зря
   try {
     const r = await api('/api/tasks?category=household')
     const j = await r.json()
@@ -325,6 +461,10 @@ async function buildTrayMenu() {
     {
       label: 'Обновить виджеты',
       click: () => pollWidgets(),
+    },
+    {
+      label: 'Сменить пользователя',
+      click: () => requireLogin(),
     },
     {
       label: 'Автозапуск',
@@ -385,16 +525,37 @@ async function createTray() {
 
 // ─── App lifecycle ───
 
-app.whenReady().then(async () => {
-  createWindow()
-  await createTray()
-
-  // Опрос виджетов каждые 30 секунд
+async function startApp() {
+  if (!tray) await createTray()
+  if (!mainWindow) createWindow()
   pollWidgets()
-  setInterval(pollWidgets, 30000)
+  if (!pollTimer) pollTimer = setInterval(pollWidgets, 30000)
+}
+
+app.whenReady().then(async () => {
+  loadStoredCreds()
+  if (getAuth()) {
+    await startApp()
+  } else {
+    requireLogin() // первый запуск: спросим креды, борду откроем после входа
+  }
+})
+
+// nginx basic-auth при загрузке miew.ru: подставляем сохранённые креды,
+// чтобы борда открывалась без системного диалога пароля
+app.on('login', (event, _webContents, _details, _authInfo, callback) => {
+  const a = getAuth()
+  if (a) {
+    event.preventDefault()
+    callback(a.user, a.pass)
+  }
 })
 
 app.on('window-all-closed', (event) => {
+  if (!tray) { // трея ещё нет (не залогинились) — закрываем приложение целиком
+    app.quit()
+    return
+  }
   event.preventDefault()
 })
 

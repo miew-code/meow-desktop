@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>мяу — вход</title>
+<style>
+  /* Только системные шрифты: окно не должно ходить во внешний интернет */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, #FFF5F7 0%, #FFE8F0 100%);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #4A2C4D;
+    -webkit-app-region: no-drag;
+    user-select: none;
+  }
+  .card {
+    width: 300px; padding: 26px 24px;
+    background: rgba(255,255,255,0.88);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(200,24,91,0.14);
+    text-align: center;
+    position: relative;
+  }
+  .tape { /* васи-лента сверху, как у виджетов */
+    position: absolute; top: -10px; left: 50%; transform: translateX(-50%) rotate(-4deg);
+    width: 92px; height: 22px;
+    background: rgba(255,179,217,0.75);
+    border-left: 1px dashed rgba(255,255,255,0.8);
+    border-right: 1px dashed rgba(255,255,255,0.8);
+  }
+  .cat { font-size: 40px; line-height: 1; margin-top: 4px; }
+  h1 { font-size: 21px; margin: 8px 0 2px; color: #C2185B; }
+  .sub { font-size: 12px; color: #B06A9C; margin-bottom: 16px; }
+  .err {
+    font-size: 12.5px; color: #D81B60; background: #FFEBF2;
+    border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; display: none;
+  }
+  label { display: block; text-align: left; font-size: 11px; color: #B06A9C; margin: 10px 2px 4px; }
+  input {
+    width: 100%; padding: 10px 12px;
+    border: 1.5px solid #FFC3DE; border-radius: 10px;
+    font-size: 14px; background: #fff; color: #4A2C4D; outline: none;
+    user-select: text;
+  }
+  input:focus { border-color: #FF7FB8; box-shadow: 0 0 0 3px rgba(255,179,217,0.25); }
+  button {
+    width: 100%; margin-top: 18px; padding: 11px 16px;
+    border: none; border-radius: 10px;
+    background: #FFB3D9; color: #4A2C4D;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #FF9FCD; }
+  .hint { font-size: 10.5px; color: #C893B5; margin-top: 14px; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="tape"></div>
+    <div class="cat">🐱💕</div>
+    <h1>мяу</h1>
+    <div class="sub">вход на борду бытовых задач</div>
+    <div class="err" id="err"></div>
+    <form id="f">
+      <label for="user">Логин</label>
+      <input id="user" autocomplete="username" spellcheck="false">
+      <label for="pass">Пароль</label>
+      <input id="pass" type="password" autocomplete="current-password">
+      <button id="go" type="submit">Войти 🌸</button>
+    </form>
+    <div class="hint">Логин и пароль — те же, что у борды.<br>Хранятся только на этом компьютере.</div>
+  </div>
+<script>
+  const params = new URLSearchParams(location.search)
+  const savedUser = params.get('user') || ''
+  const savedError = params.get('error') || ''
+  if (savedUser) document.getElementById('user').value = savedUser
+  const errBox = document.getElementById('err')
+  if (savedError) { errBox.textContent = savedError; errBox.style.display = 'block' }
+
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const btn = document.getElementById('go')
+    btn.disabled = true
+    btn.textContent = 'Заходим… 💕'
+    let res = null
+    try {
+      res = await window.loginAPI.submit(
+        document.getElementById('user').value,
+        document.getElementById('pass').value
+      )
+    } catch (err) {
+      res = { ok: false, error: 'что-то сломалось: ' + String(err) }
+    }
+    if (res && !res.ok) {
+      errBox.textContent = res.error || 'не получилось'
+      errBox.style.display = 'block'
+      btn.disabled = false
+      btn.textContent = 'Войти 🌸'
+    }
+    // при успехе main закроет это окно и откроет борду
+  })
+</script>
+</body>
+</html>

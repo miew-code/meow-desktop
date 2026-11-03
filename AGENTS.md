@@ -36,9 +36,15 @@
 ## Доступ к API
 
 Сервер: `https://miew.ru` (Selectel VPS `89.232.184.77`).
-**Basic auth**: логин `meow`, пароль — у владельца (htpasswd nginx на сервере;
-в репо/доках не хранится). Значения по умолчанию зашиты в `main.js`, переопределяются
-env: `MEOW_BASE_URL`, `MEOW_BASIC_USER`, `MEOW_BASIC_PASS`.
+**Basic auth**: логин/пароль борды. **В коде кредов нет.** Порядок источников:
+1. env `MEOW_BASIC_USER` / `MEOW_BASIC_PASS` (для dev),
+2. `config.json` в Electron userData (шифруется safeStorage; создаётся окном
+   первого входа при первом запуске / смене пользователя из tray),
+3. если ничего нет — открывается окно первого входа (`login/index.html`).
+
+При 401 от API сохранённые креды сбрасываются и окно входа переспрашивает.
+При загрузке miew.ru (nginx 401) креды подставляет `app.on('login')` — системный
+диалог пароля не появляется.
 
 В коде (главное и виджет) — `Authorization: Basic <base64>` через заголовок. **Не** пиши
 `https://user:pass@miew.ru` в URL — Electron `fetch` это игнорирует, был баг с пустыми
@@ -56,8 +62,11 @@ env: `MEOW_BASE_URL`, `MEOW_BASIC_USER`, `MEOW_BASIC_PASS`.
 
 ```
 meow-desktop/
-├── main.js              # точка входа: главное окно + tray + виджеты + IPC
+├── main.js              # точка входа: главное окно + tray + виджеты + IPC + креды
 ├── preload.js           # preload для главного окна (window.win.minimize/hide)
+├── login/
+│   ├── index.html       # окно первого входа / смены пользователя
+│   └── preload.js       # window.loginAPI.submit()
 ├── package.json         # + секция build для electron-builder
 ├── build/
 │   ├── icon.png         # 256×256 — иконка приложения и tray (Electron сам скейлит)
