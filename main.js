@@ -1,8 +1,8 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain } = require('electron')
 const path = require('path')
 
-// URL веб-борды
-const MEOW_URL = 'https://miew.ru'
+// URL веб-борды (с basic-auth)
+const MEOW_URL = 'https://meow:0000@miew.ru'
 
 let mainWindow = null
 let tray = null
