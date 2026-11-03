@@ -476,7 +476,7 @@ function createWidget(taskId, initialTask) {
     frame: false,
     transparent: true,
     resizable: true,
-    alwaysOnTop: true,
+    // не alwaysOnTop: виджеты живут на рабочем столе, а не поверх всех окон
     skipTaskbar: true,
     show: false,
     hasShadow: false,
