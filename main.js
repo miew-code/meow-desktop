@@ -287,6 +287,7 @@ ipcMain.handle('login:submit', async (_event, user, pass) => {
 
 // Креды приняли/сменили: пересоздаём борду и виджеты с новой авторизацией
 function onLoginSuccess() {
+  resourceCache.clear() // картинки могут отличаться под другим пользователем
   for (const [, w] of [...widgetWindows]) w.close()
   widgetWindows.clear()
   if (mainWindow) {
@@ -300,6 +301,32 @@ function onLoginSuccess() {
 ipcMain.handle('get-task', async (_event, taskId) => {
   if (!taskId) return null
   return lastTasksCache.find(t => String(t.id) === String(taskId)) || null
+})
+
+// ─── Картинки с сервера (стикеры персонажей) за basic-auth ───
+// <img> в рендерере не умеет слать Authorization (nginx отдаёт 401), поэтому
+// main скачивает картинку сам и отдаёт как data-URL. Рендерер просит по
+// относительному пути ('/shadow.png'), MEOW_API подставляет main.
+const resourceCache = new Map() // '/path.png' → data-url
+ipcMain.handle('get-resource', async (_event, pathname) => {
+  pathname = String(pathname || '')
+  // только путь на нашем сервере: без протоколов/хостов — не SSRF-прокси
+  if (!pathname.startsWith('/') || pathname.includes('..') || pathname.includes('://')) return null
+  const cached = resourceCache.get(pathname)
+  if (cached !== undefined) return cached
+  const auth = getAuthHeader()
+  if (!auth) return null
+  try {
+    const r = await fetch(`${MEOW_API}${pathname}`, { headers: { Authorization: auth } })
+    if (!r.ok) return null
+    const mime = (r.headers.get('content-type') || 'image/png').split(';')[0]
+    const dataUrl = `data:${mime};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`
+    resourceCache.set(pathname, dataUrl)
+    return dataUrl
+  } catch (e) {
+    console.error('[get-resource]', pathname, e)
+    return null
+  }
 })
 
 // ─── Автообновление: desk.miew.ru/download/ ───

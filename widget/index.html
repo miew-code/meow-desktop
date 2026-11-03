@@ -404,13 +404,14 @@
   <div class="toast" id="toast"></div>
 
 <script>
-  // B10: виджет не делает HTTP-запросов — все данные приходят из main через IPC
-  const API_BASE = 'https://miew.ru' // только для URL иконок персонажей
+  // B10: виджет не делает HTTP-запросов — все данные и картинки приходят из main через IPC.
+  // Стикеры персонажей лежат на сервере за basic-auth: <img> не шлёт Authorization,
+  // поэтому просим main ('get-resource') — он качает и отдаёт base64 data-URL.
   const TASK_ID = new URLSearchParams(location.search).get('taskId')
 
   const USER_ICONS = {
-    kitty: `${API_BASE}/shadow.png`,
-    polechka: `${API_BASE}/sonic.png`,
+    kitty: '/shadow.png',
+    polechka: '/sonic.png',
     both: '',
   }
   const USER_LABELS = {
@@ -466,6 +467,17 @@
     }
   })
 
+  // Картинка с сервера за basic-auth: main отдаёт data-URL, на провал — прячем
+  async function setProtectedImage(imgEl, pathname) {
+    const dataUrl = await window.electronAPI?.getResource(pathname)
+    if (dataUrl) {
+      imgEl.src = dataUrl
+      imgEl.style.display = 'block'
+    } else {
+      imgEl.style.display = 'none'
+    }
+  }
+
   function renderTask(task) {
     // Тег
     const tagLine = document.getElementById('tagLine')
@@ -498,11 +510,8 @@
 
     const sticker = document.getElementById('sticker')
     if (task.assignedTo && USER_ICONS[task.assignedTo]) {
-      icon.src = USER_ICONS[task.assignedTo]
-      icon.style.display = 'block'
-      // Стикер персонажа в углу
-      sticker.src = USER_ICONS[task.assignedTo]
-      sticker.style.display = 'block'
+      setProtectedImage(icon, USER_ICONS[task.assignedTo]) // basic-auth через main
+      setProtectedImage(sticker, USER_ICONS[task.assignedTo])
     } else {
       icon.style.display = 'none'
       sticker.style.display = 'none' // B9: скрываем стикер тоже

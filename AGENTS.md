@@ -148,6 +148,7 @@ npm run build      # локальная сборка (если очень нуж
   ↓ window.electronAPI.completeTask(id)     →  ipcMain.handle 'complete-task'
   ↓ window.electronAPI.postponeTask(id)    →  ipcMain.handle 'postpone-task'
   ↓ window.electronAPI.requestTask(id)     →  ipcMain.handle 'get-task' (из кэша lastTasksCache)
+  ↓ window.electronAPI.getResource(path)   →  ipcMain.handle 'get-resource' (картинки за auth → data-URL)
   ↑ ipcRenderer.on 'task:update'           ← main пушит актуальный таск каждые 30с
 ```
 
@@ -239,6 +240,15 @@ npm run build      # локальная сборка (если очень нуж
 ### Кастомные эмодзи в tray-меню
 Windows native menu не показывает многие эмодзи (🌸, 🐾, 🚀). Использовать юникод-символы
 или текст без эмодзи. В текущем меню эмодзи убраны по этой причине (коммит `f34aeaf`).
+
+### Картинки за basic-auth не грузятся в <img>
+Стикеры персонажей (`/shadow.png`, `/sonic.png`) лежат на сервере под nginx
+basic-auth. `<img src>` из рендерера **не шлёт Authorization** — картинка тихо
+падала (401 + onerror → display:none), стикеры пропадали. Раньше работало только
+потому, что креды вшивались в URL (`https://user:pass@…`) — это убрали при
+инциденте. Правильный путь: рендерер просит main через IPC 'get-resource' по
+**относительному пути**, main качает с заголовком и отдаёт base64 data-URL
+(кэш resourceCache, сбрасывается при смене пользователя).
 
 ### Auto-launch глючит на win
 `auto-launch` иногда кидает исключения на свежих виндах. Обёрнуто в `try/catch` — если
