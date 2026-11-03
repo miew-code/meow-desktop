@@ -56,7 +56,9 @@
 ## Автообновление
 
 CI (build-main.yml / build.yml) после сборки выкладывает exe + version.json на VPS
-(`/var/www/meow-download`, nginx: `desk.miew.ru/download/`, basic-auth тот же).
+(`/var/www/meow-download`, nginx: `/download/` смонтирован на ОБОИХ доменах —
+miew.ru (по нему ходит само приложение: MEOW_API + '/download/version.json')
+и desk.miew.ru (людская страница «скачать»). basic-auth тот же, каталог один).
 Секреты meow-desktop: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TG_ERRORS_TOPIC`
 (топик 228 — туда шлются все уведомления о сборках и релизах, тот же, что у meow-app),
 `VPS_HOST`, `VPS_USER`, `VPS_PORT`, `VPS_SSH_KEY` (отдельный ключ `meow-desktop-ci-*`,
