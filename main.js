@@ -144,16 +144,19 @@ async function pollWidgets() {
 // ─── Tray ───
 
 function createTray() {
-  const iconPath = path.join(__dirname, 'build', 'icon.png')
-  const icon = nativeImage.createFromPath(iconPath)
-  const smallIcon = icon.resize({ width: 16, height: 16 })
-
-  tray = new Tray(smallIcon)
-  tray.setToolTip('мяу 💕')
+  // Используем ico для Windows tray
+  const iconPath = path.join(__dirname, 'build', 'icon-tray.png')
+  let trayIcon = nativeImage.createFromPath(iconPath)
+  if (trayIcon.isEmpty()) {
+    // Если не загрузилось — пробуем 16x16
+    trayIcon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon-16.png'))
+  }
+  tray = new Tray(trayIcon)
+  tray.setToolTip('мяу')
 
   const contextMenu = Menu.buildFromTemplate([
     {
-      label: '🌸 Показать',
+      label: 'Показать',
       click: () => {
         if (mainWindow) {
           mainWindow.show()
@@ -162,21 +165,22 @@ function createTray() {
       },
     },
     {
-      label: '🐾 Скрыть',
+      label: 'Скрыть',
       click: () => {
         if (mainWindow) mainWindow.hide()
       },
     },
     { type: 'separator' },
     {
-      label: '📋 Обновить виджеты',
+      label: 'Обновить виджеты',
       click: () => pollWidgets(),
     },
     {
-      label: '🚀 Автозапуск',
+      label: 'Автозапуск',
       type: 'checkbox',
       checked: false,
       click: (menuItem) => {
+        if (!autoLauncher) return
         autoLauncher.isEnabled().then((enabled) => {
           if (enabled) {
             autoLauncher.disable()
@@ -185,12 +189,12 @@ function createTray() {
             autoLauncher.enable()
             menuItem.checked = true
           }
-        })
+        }).catch(() => {})
       },
     },
     { type: 'separator' },
     {
-      label: '🚪 Выход',
+      label: 'Выход',
       click: () => {
         isQuiting = true
         app.quit()
