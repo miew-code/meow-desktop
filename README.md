@@ -29,12 +29,22 @@ npm start
 
 ## Сборка portable .exe для Windows
 
-**Локально собирать больше не нужно** — есть CI (`.github/workflows/build.yml`):
+**Локально собирать больше не нужно** — всё собирает CI:
 
-- **Обновить приложение (обычный способ)**: GitHub → Releases → скачать свежий
-  `meow-desktop-x.y.z.exe`. Новый релиз выходит автоматически, когда пушится тег `v*`
-  (например `v1.0.1`) — CI соберёт exe на Windows-раннере и прикрепит его к релизу.
-- **Проверить сборку без релиза**: Actions → «build-windows» → Run workflow → exe будет
+- **Пуш в main** (если изменены `main.js`, `preload.js`, `widget/**`, иконки
+  `build/**` или `package.json`) → `.github/workflows/build-main.yml` **автоматически
+  собирает exe** и обновляет его в бегущем prerelease **«Последняя сборка (main)»**.
+  Правки только доков/README сборку не запускают.
+- **Обновить приложение (обычный способ)**: GitHub → Releases → «Последняя сборка (main)»
+  (или стабильный релиз) → скачать `meow-desktop-x.y.z.exe`, заменить старый файл.
+- **Стабильный релиз**: подними `version` в `package.json`, закоммить и запушь тег —
+  CI соберёт exe и прикрепит к релизу с changelog'ом:
+
+```bash
+git tag v1.0.1 && git push origin v1.0.1
+```
+
+- **Проверить сборку руками**: Actions → «build-windows» → Run workflow → exe будет
   в артефактах рана.
 
 Локальная сборка (если очень нужно):
@@ -44,12 +54,6 @@ npm run build
 ```
 
 Готовый файл: `dist/meow-desktop-1.0.0.exe` (portable, без инсталлятора).
-
-Как выпустить новую версию: подними `version` в `package.json`, закоммить и запушь тег:
-
-```bash
-git tag v1.0.1 && git push origin v1.0.1
-```
 
 ### Если сборка падает с `chrome_100_percent.pak: Access is denied`
 

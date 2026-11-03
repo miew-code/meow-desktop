@@ -76,8 +76,18 @@ meow-desktop/
 ```bash
 npm install
 npm start          # dev-запуск (electron .)
-npm run build      # → dist/мяу 1.0.0.exe (portable)
+npm run build      # локальная сборка (если очень нужно)
 ```
+
+**Пользователям exe собирает CI, локально — не надо:**
+
+- пуш в main, затронувший `main.js` / `preload.js` / `widget/**` / `build/**` /
+  `package.json`, → `build-main.yml` сам собирает exe и обновляет его в бегущем
+  prerelease **«Последняя сборка (main)»** (Releases);
+- стабильный релиз — пуш тега `v*` (`build.yml`): exe прикрепляется к релизу
+  с changelog;
+- доки/README-правки сборку не запускают (path-фильтр);
+- проверка сборки руками: Actions → «build-windows» → Run workflow.
 
 Сборка идёт в `dist/`. Готовый `.exe` — portable, можно запускать с флешки или
 перекидывать по сети.

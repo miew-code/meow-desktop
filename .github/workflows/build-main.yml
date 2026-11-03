@@ -1,0 +1,73 @@
+name: build-main
+
+# Автосборка: пуш в main, затронувший код/иконки/зависимости → CI собирает exe
+# и подменяет его в бегущем prerelease «Последняя сборка (main)».
+# Стабильные релизы — отдельно, по тегам v* (build.yml).
+# Никаких секретов не нужно: сборка статическая.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'main.js'
+      - 'preload.js'
+      - 'widget/**'
+      - 'build/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-main
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Установить зависимости
+        run: npm install
+
+      - name: Собрать portable exe
+        run: npm run build
+
+      - name: Проверить, что exe собрался
+        shell: pwsh
+        run: |
+          if (-not (Get-ChildItem dist/*.exe -ErrorAction SilentlyContinue)) {
+            throw 'dist/*.exe не найден — сборка ничего не дала'
+          }
+          Get-ChildItem dist/*.exe | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}
+
+      # Бегущий prerelease: exe подменяется каждой сборкой.
+      # Пользователю: Releases → «Последняя сборка (main)» → скачать meow-desktop-x.y.z.exe
+      - name: Обновить prerelease «Последняя сборка»
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v-latest
+          name: Последняя сборка (main)
+          prerelease: true
+          make_latest: false
+          body: |
+            Автосборка с main. Коммит: ${{ github.event.head_commit.message }} (`${{ github.sha }}`)
+
+            Это бегущая prerelease-версия: exe подменяется каждой сборкой.
+            Стабильные версии — в теговых релизах v*.
+          files: dist/*.exe
+
+      # Артефакт рана — история сборок на 90 дней (Actions → run → Artifacts)
+      - name: Сохранить exe как артефакт рана
+        uses: actions/upload-artifact@v4
+        with:
+          name: meow-desktop-portable-${{ github.run_number }}
+          path: dist/*.exe
+          if-no-files-found: error
