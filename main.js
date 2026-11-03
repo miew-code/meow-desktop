@@ -26,6 +26,20 @@ let lastTasksCache = [] // последний опрос API (todo tasks) — о
 let updaterWindow = null // окно скачивания обновления
 let updateAbort = null // AbortController активного скачивания
 
+// Единственный экземпляр приложения: вторая копия просто фокусирует первую.
+// Без лока два инстанса параллельно обновляются и дерут один exe файл
+// (EBUSY при rename), плюс дублируются иконки в трее.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0)
+}
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  }
+})
+
 // Автозапуск — с защитой от ошибок (не крашим если не работает)
 // ВАЖНО: для portable-сборки app.getPath('exe') — temp-копия; в реестр раньше
 // попадал мёртвый temp-путь (автозапуск после перезагрузки молча не работал).
@@ -466,10 +480,15 @@ async function runUpdate(info) {
     const exePath = getUserExePath()
     const oldPath = exePath + '.old'
     try { fs.unlinkSync(oldPath) } catch {}
-    fs.renameSync(exePath, oldPath)
+
+    // rename может миг занять чужой процесс (антивирус сканирует свежескачанный
+    // файл, индексатор поиска, вторая копия) — Windows отдаёт EBUSY/EPERM.
+    // Ретраим с растущей задержкой; старый файл при этом никто не трогает.
+    await renameWithRetry(exePath, oldPath, 'подменить рабочий exe')
+
     try {
       try {
-        fs.renameSync(tmpPath, exePath) // temp обычно на том же диске
+        await renameWithRetry(tmpPath, exePath, 'установить скачанный exe')
       } catch {
         fs.copyFileSync(tmpPath, exePath) // а если нет — копируем
       }
@@ -506,6 +525,32 @@ ipcMain.on('update:cancel', () => {
   updateAbort?.abort()
   if (updaterWindow) updaterWindow.close()
 })
+
+// rename с ретраями: EBUSY/EPERM от Windows — почти всегда временное
+// чужая блокировка (антивирус, индексатор, «умная» лента Explorer).
+async function renameWithRetry(src, dst, what) {
+  const MAX = 6
+  let lastErr = null
+  for (let i = 1; i <= MAX; i++) {
+    try {
+      fs.renameSync(src, dst)
+      return
+    } catch (e) {
+      lastErr = e
+      if (i === MAX) break
+      await new Promise((res) => setTimeout(res, 250 * i))
+    }
+  }
+  const code = String((lastErr && lastErr.code) || '')
+  const err = new Error(
+    (code === 'EBUSY' || code === 'EPERM')
+      ? 'не удалось ' + what + ': файл на мгновение занят другим процессом ' +
+        '(антивирус проверяет файл) — попробуй ещё раз через минуту'
+      : 'не удалось ' + what + ': ' + String((lastErr && lastErr.message) || lastErr)
+  )
+  err.code = code
+  throw err
+}
 
 // хвост от прошлого обновления: exe.old рядом — прибираем на старте
 function cleanupOldExe() {
