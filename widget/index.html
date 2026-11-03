@@ -351,9 +351,12 @@
      а CSS-имитацию блокнота (линии, дырки, васи-лента, скрепка) прячем.
      Файла нет / битый — остаётся CSS-блокнот выше (фолбэк). */
   body.has-design .widget {
-    background:
-      url('../build/widget-design.png') center / contain no-repeat,
-      linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
+    /* Записка = сама картинка: растянута на всё окно, вокруг — прозрачность
+       окна (поля рисунка прозрачные). Текст lies прямо на рисунке.
+       Радиус/тень прочь: края нарисованы в картинке, CSS их не должен резать. */
+    background: url('../build/widget-design.png') center / 100% 100% no-repeat;
+    border-radius: 0;
+    box-shadow: none;
   }
   body.has-design .widget::before,   /* линии блокнота */
   body.has-design .widget::after,    /* красная линия тетради */
