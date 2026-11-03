@@ -18,11 +18,12 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": ["x64"]
         }
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.png",
+      "sigzFile": false
     },
     "nsis": {
       "oneClick": false,
@@ -30,7 +31,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "runAfterFinish": true
-    }
+    },
+    "winCodeSign": false
   },
   "devDependencies": {
     "electron": "^33.0.0",
