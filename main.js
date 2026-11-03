@@ -1,9 +1,13 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain } = require('electron')
 const path = require('path')
 
-// API: без basic-auth в URL (fetch её игнорирует), через заголовок
-const MEOW_API = 'https://miew.ru'
-const AUTH_HEADER = 'Basic ' + Buffer.from('meow:0000').toString('base64')
+// API: без basic-auth в URL (fetch её игнорирует), через заголовок.
+// Креды можно переопределить env (MEOW_BASE_URL / MEOW_BASIC_USER / MEOW_BASIC_PASS),
+// по умолчанию — прод miew.ru. В exe креды вшиты (см. TODO: окно первого входа).
+const MEOW_API = process.env.MEOW_BASE_URL || 'https://miew.ru'
+const MEOW_BASIC_USER = process.env.MEOW_BASIC_USER || 'meow'
+const MEOW_BASIC_PASS = process.env.MEOW_BASIC_PASS || '0000'
+const AUTH_HEADER = 'Basic ' + Buffer.from(MEOW_BASIC_USER + ':' + MEOW_BASIC_PASS).toString('base64')
 
 const IS_DEV = process.argv.includes('--dev')
 

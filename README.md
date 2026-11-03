@@ -29,11 +29,27 @@ npm start
 
 ## Сборка portable .exe для Windows
 
+**Локально собирать больше не нужно** — есть CI (`.github/workflows/build.yml`):
+
+- **Обновить приложение (обычный способ)**: GitHub → Releases → скачать свежий
+  `meow-desktop-x.y.z.exe`. Новый релиз выходит автоматически, когда пушится тег `v*`
+  (например `v1.0.1`) — CI соберёт exe на Windows-раннере и прикрепит его к релизу.
+- **Проверить сборку без релиза**: Actions → «build-windows» → Run workflow → exe будет
+  в артефактах рана.
+
+Локальная сборка (если очень нужно):
+
 ```bash
 npm run build
 ```
 
-Готовый файл: `dist/мяу 1.0.0.exe` (portable, без инсталлятора).
+Готовый файл: `dist/meow-desktop-1.0.0.exe` (portable, без инсталлятора).
+
+Как выпустить новую версию: подними `version` в `package.json`, закоммить и запушь тег:
+
+```bash
+git tag v1.0.1 && git push origin v1.0.1
+```
 
 ### Если сборка падает с `chrome_100_percent.pak: Access is denied`
 
@@ -99,6 +115,8 @@ meow-desktop/
 
 ## TODO
 
+- Креды basic-auth — из кода в окно первого входа (сохранять в userData);
+  сейчас зашиты в `main.js` с env-оверрайдом `MEOW_BASIC_USER`/`MEOW_BASIC_PASS`
 - Сохранение позиции виджетов между перезапусками
 - Тёмная тема
 - Ночной режим (тишина ночью для напоминаний)

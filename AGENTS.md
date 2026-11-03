@@ -36,10 +36,12 @@
 ## Доступ к API
 
 Сервер: `https://miew.ru` (Selectel VPS `89.232.184.77`).
-**Basic auth**: `meow:0000`.
+**Basic auth**: логин `meow`, пароль — у владельца (htpasswd nginx на сервере;
+в репо/доках не хранится). Значения по умолчанию зашиты в `main.js`, переопределяются
+env: `MEOW_BASE_URL`, `MEOW_BASIC_USER`, `MEOW_BASIC_PASS`.
 
 В коде (главное и виджет) — `Authorization: Basic <base64>` через заголовок. **Не** пиши
-`https://meow:0000@miew.ru` в URL — Electron `fetch` это игнорирует, был баг с пустыми
+`https://user:pass@miew.ru` в URL — Electron `fetch` это игнорирует, был баг с пустыми
 ответами. См. коммит `40e3eec`.
 
 ## Стек
@@ -164,7 +166,7 @@ npm run build      # → dist/мяу 1.0.0.exe (portable)
 ## Опыт / грабли (обновлять при находках!)
 
 ### Auth в URL не работает
-`fetch('https://meow:0000@miew.ru/api/...')` — Electron `fetch` игнорирует `user:pass@`
+`fetch('https://user:pass@miew.ru/api/...')` — Electron `fetch` игнорирует `user:pass@`
 в URL. Используй заголовок `Authorization: Basic <base64>`.
 
 ### Tray иконка пустая

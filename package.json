@@ -12,6 +12,7 @@
   "build": {
     "appId": "ru.miew.meow",
     "productName": "мяу",
+    "artifactName": "meow-desktop-${version}.${ext}",
     "directories": {
       "output": "dist"
     },
