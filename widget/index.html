@@ -280,6 +280,7 @@
     box-shadow: 0 4px 16px rgba(0,0,0,0.15);
     padding: 4px;
     z-index: 100;
+    min-width: 180px;
   }
   .context-menu button {
     display: block;
@@ -289,12 +290,32 @@
     padding: 8px 16px;
     font-family: 'Nunito', sans-serif;
     font-size: 14px;
-    color: #E63946;
+    color: #4A2C4D;
     cursor: pointer;
     border-radius: 8px;
     -webkit-app-region: no-drag;
+    text-align: left;
   }
   .context-menu button:hover {
+    background: #FFF0F5;
+  }
+  .context-menu button#btnComplete {
+    color: #16A34A;
+    font-weight: 600;
+  }
+  .context-menu button#btnComplete:hover {
+    background: #F0FDF4;
+  }
+  .context-menu button#btnPostpone {
+    color: #2563EB;
+  }
+  .context-menu button#btnPostpone:hover {
+    background: #EFF6FF;
+  }
+  .context-menu button#btnClose {
+    color: #E63946;
+  }
+  .context-menu button#btnClose:hover {
     background: #FFF0F5;
   }
   .context-menu.show {
@@ -348,18 +369,21 @@
     </div>
   </div>
 
-  <!-- Контекстное меню (ПКм) -->
+  <!-- Контекстное меню (ПКМ) -->
   <div class="context-menu" id="contextMenu">
-    <button onclick="window.electronAPI.closeWidget()">🚪 Убрать со стола</button>
+    <button id="btnComplete">✓ Выполнено</button>
+    <button id="btnPostpone">⏰ Отложить на 30 мин</button>
+    <button id="btnClose">🚪 Убрать со стола</button>
   </div>
 
 <script>
-  const API_BASE = 'https://meow:0000@miew.ru'
+  const API_BASE = 'https://miew.ru'
+  const AUTH = 'Basic ' + btoa('meow:0000')
   const TASK_ID = new URLSearchParams(location.search).get('taskId')
 
   const USER_ICONS = {
-    kitty: 'https://meow:0000@miew.ru/shadow.png',
-    polechka: 'https://meow:0000@miew.ru/sonic.png',
+    kitty: `${API_BASE}/shadow.png`,
+    polechka: `${API_BASE}/sonic.png`,
     both: '',
   }
   const USER_LABELS = {
@@ -376,7 +400,9 @@
   async function loadTask() {
     if (!TASK_ID) return
     try {
-      const r = await fetch(`${API_BASE}/api/tasks?category=household`)
+      const r = await fetch(`${API_BASE}/api/tasks?category=household`, {
+        headers: { Authorization: AUTH }
+      })
       const j = await r.json()
       const task = (j.tasks || []).find(t => t.id === TASK_ID)
       if (!task) {
@@ -394,6 +420,22 @@
       console.error('widget load error', e)
     }
   }
+
+  // Действия из контекстного меню
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('btnComplete').onclick = async () => {
+      await window.electronAPI?.completeTask(TASK_ID)
+      // виджет закроется сам при следующем опросе
+    }
+    document.getElementById('btnPostpone').onclick = async () => {
+      await window.electronAPI?.postponeTask(TASK_ID)
+      hideContextMenu()
+      loadTask() // обновим «напомню»
+    }
+    document.getElementById('btnClose').onclick = () => {
+      window.electronAPI?.closeWidget()
+    }
+  })
 
   function renderTask(task) {
     // Тег
@@ -454,15 +496,25 @@
   }
 
   // ПКМ — контекстное меню
+  function showContextMenu(x, y) {
+    const menu = document.getElementById('contextMenu')
+    menu.style.left = x + 'px'
+    menu.style.top = y + 'px'
+    menu.classList.add('show')
+  }
+  function hideContextMenu() {
+    document.getElementById('contextMenu').classList.remove('show')
+  }
+
   document.addEventListener('contextmenu', (e) => {
     e.preventDefault()
-    const menu = document.getElementById('contextMenu')
-    menu.style.left = e.clientX + 'px'
-    menu.style.top = e.clientY + 'px'
-    menu.classList.add('show')
+    showContextMenu(e.clientX, e.clientY)
   })
-  document.addEventListener('click', () => {
-    document.getElementById('contextMenu').classList.remove('show')
+  document.addEventListener('click', (e) => {
+    // не закрываем меню при клике внутри него
+    if (!e.target.closest('.context-menu')) {
+      hideContextMenu()
+    }
   })
 
   // Опрашиваем каждые 30 сек — если задача выполнилась, виджет закроется

@@ -15,6 +15,15 @@
     "directories": {
       "output": "dist"
     },
+    "files": [
+      "main.js",
+      "preload.js",
+      "widget/**/*",
+      "build/icon.png",
+      "build/icon-tray.png",
+      "build/icon-16.png",
+      "package.json"
+    ],
     "win": {
       "target": "portable",
       "icon": "build/icon.png",
