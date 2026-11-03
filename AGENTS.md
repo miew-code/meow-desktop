@@ -48,8 +48,9 @@
 
 CI (build-main.yml / build.yml) после сборки выкладывает exe + version.json на VPS
 (`/var/www/meow-download`, nginx: `desk.miew.ru/download/`, basic-auth тот же).
-Секреты meow-desktop: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `VPS_HOST`,
-`VPS_USER`, `VPS_PORT`, `VPS_SSH_KEY` (отдельный ключ `meow-desktop-ci-*`,
+Секреты meow-desktop: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TG_ERRORS_TOPIC`
+(топик 228 — туда шлются все уведомления о сборках и релизах, тот же, что у meow-app),
+`VPS_HOST`, `VPS_USER`, `VPS_PORT`, `VPS_SSH_KEY` (отдельный ключ `meow-desktop-ci-*`,
 не тот, что у meow-app). В приложение токены не вшиваются: exe качает со своего
 сервера под basic-auth кредами пользователя. Версии сравниваются численно по
 компонентам (1.2.1 < 1.10.0). Подмена файла: rename работающего exe → `.old`,

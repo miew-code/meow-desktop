@@ -36,10 +36,13 @@ jobs:
         env:
           TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC: ${{ secrets.TG_ERRORS_TOPIC }}
         shell: bash
         run: |
+          EXTRA=()
+          [[ -n "$TOPIC" ]] && EXTRA=(-d "message_thread_id=$TOPIC") || true
           curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
-            -d chat_id="${CHAT}" \
+            -d chat_id="${CHAT}" "${EXTRA[@]}" \
             --data-urlencode text="🖥 мяу: собираю свежий exe для винды… (сборка #${{ github.run_number }})" > /dev/null || true
 
       - uses: actions/checkout@v4
@@ -98,10 +101,13 @@ jobs:
         env:
           TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC: ${{ secrets.TG_ERRORS_TOPIC }}
         shell: bash
         run: |
+          EXTRA=()
+          [[ -n "$TOPIC" ]] && EXTRA=(-d "message_thread_id=$TOPIC") || true
           curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
-            -d chat_id="${CHAT}" \
+            -d chat_id="${CHAT}" "${EXTRA[@]}" \
             --data-urlencode text="😿 мяу: сборка exe упала… подробности: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null || true
 
   # Выкладка exe + version.json на desk.miew.ru/download — на Linux-раннере,
@@ -153,9 +159,12 @@ jobs:
         env:
           TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC: ${{ secrets.TG_ERRORS_TOPIC }}
         run: |
+          EXTRA=()
+          [[ -n "$TOPIC" ]] && EXTRA=(-d "message_thread_id=$TOPIC") || true
           curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
-            -d chat_id="${CHAT}" \
+            -d chat_id="${CHAT}" "${EXTRA[@]}" \
             --data-urlencode text="✨ мяу: свежий exe готов (v${{ needs.build.outputs.app_version }})! Приложение обновится само при следующем запуске. Вручную: меню-трей → «Проверить обновления», или скачать https://desk.miew.ru/download/" > /dev/null || true
 
       - name: Сообщить в TG о провале выкладки
@@ -163,7 +172,10 @@ jobs:
         env:
           TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC: ${{ secrets.TG_ERRORS_TOPIC }}
         run: |
+          EXTRA=()
+          [[ -n "$TOPIC" ]] && EXTRA=(-d "message_thread_id=$TOPIC") || true
           curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
-            -d chat_id="${CHAT}" \
+            -d chat_id="${CHAT}" "${EXTRA[@]}" \
             --data-urlencode text="😿 мяу: exe собрался, но выложить на desk.miew.ru не получилось… подробности: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null || true
