@@ -1,9 +1,10 @@
 name: build-main
 
-# Автосборка: пуш в main, затронувший код/иконки/зависимости → CI собирает exe
-# и подменяет его в бегущем prerelease «Последняя сборка (main)».
+# Автосборка: пуш в main, затронувший код/иконки/зависимости → CI собирает exe,
+# подменяет его в бегущем prerelease «Последняя сборка (main)» и выкладывает
+# на https://desk.miew.ru/download/ (оттуда приложение обновляется само).
+# Прогресс сборки приходит в Telegram (TELEGRAM_BOT_TOKEN/CHAT_ID).
 # Стабильные релизы — отдельно, по тегам v* (build.yml).
-# Никаких секретов не нужно: сборка статическая.
 
 on:
   workflow_dispatch: {}
@@ -29,6 +30,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Сообщить в TG о старте сборки
+        env:
+          TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
+            -d chat_id="${CHAT}" \
+            --data-urlencode text="🖥 мяу: собираю свежий exe для винды… (сборка #${{ github.run_number }})" > /dev/null || true
 
       - uses: actions/setup-node@v4
         with:
@@ -63,6 +74,57 @@ jobs:
             Это бегущая prerelease-версия: exe подменяется каждой сборкой.
             Стабильные версии — в теговых релизах v*.
           files: dist/*.exe
+
+      - name: Подготовить выгрузку на VPS (version.json)
+        shell: bash
+        run: |
+          cp dist/*.exe .
+          VER=$(node -p "require('./package.json').version")
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+          node -e "const v=require('./package.json').version;require('fs').writeFileSync('version.json',JSON.stringify({version:v,exe:'meow-desktop-'+v+'.exe',releasedAt:new Date().toISOString(),commit:'${{ github.sha }}'},null,2))"
+
+      - name: Выложить exe на desk.miew.ru/download
+        uses: appleboy/scp-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'meow-desktop-*.exe,version.json'
+          target: '/var/www/meow-download'
+
+      - name: Убрать старые exe на сервере
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd /var/www/meow-download
+            find . -maxdepth 1 -name 'meow-desktop-*.exe' ! -name 'meow-desktop-${{ env.APP_VERSION }}.exe' -delete
+            ls -la
+
+      - name: Сообщить в TG о готовности
+        env:
+          TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
+            -d chat_id="${CHAT}" \
+            --data-urlencode text="✨ мяу: свежий exe готов (v${APP_VERSION})! Приложение обновится само при следующем запуске. Вручную: меню-трей → «Проверить обновления», или скачать https://desk.miew.ru/download/" > /dev/null || true
+
+      - name: Сообщить в TG о провале
+        if: failure()
+        env:
+          TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
+            -d chat_id="${CHAT}" \
+            --data-urlencode text="😿 мяу: сборка exe упала… подробности: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null || true
 
       # Артефакт рана — история сборок на 90 дней (Actions → run → Artifacts)
       - name: Сохранить exe как артефакт рана

@@ -1,6 +1,6 @@
 {
   "name": "meow-desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "мяу — десктоп-клиент",
   "author": "miew-code",
   "main": "main.js",
@@ -20,6 +20,7 @@
       "main.js",
       "preload.js",
       "login/**/*",
+      "updater/**/*",
       "widget/**/*",
       "build/icon.png",
       "build/icon-tray.png",

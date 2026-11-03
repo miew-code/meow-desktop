@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage } = require('electron')
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
 
@@ -23,6 +23,8 @@ let tray = null
 let isQuiting = false
 let widgetWindows = new Map() // taskId → BrowserWindow
 let lastTasksCache = [] // последний опрос API (todo tasks) — отдаём виджетам по запросу
+let updaterWindow = null // окно скачивания обновления
+let updateAbort = null // AbortController активного скачивания
 
 // Автозапуск — с защитой от ошибок (не крашим если не работает)
 let autoLauncher = null
@@ -300,6 +302,163 @@ ipcMain.handle('get-task', async (_event, taskId) => {
   return lastTasksCache.find(t => String(t.id) === String(taskId)) || null
 })
 
+// ─── Автообновление: desk.miew.ru/download/ ───
+// CI выкладывает exe + version.json на сервер. Приложение сравнивает версии
+// и умеет само скачать и заменить запущенный exe (Windows разрешает
+// переименование работающего файла). GitHub-токен в exe не нужен — качаем
+// со своего сервера под тем же basic-auth.
+
+// '1.2.1' новее '1.10.0' — сравниваем численно по компонентам, не строками
+function isNewerVersion(remote, local) {
+  const p = (v) => String(v).replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0)
+  const [rmaj, rmin, rpat] = p(remote)
+  const [lmaj, lmin, lpat] = p(local)
+  if (rmaj !== lmaj) return rmaj > lmaj
+  if (rmin !== lmin) return rmin > lmin
+  return rpat > lpat
+}
+
+// silent=true (старт приложения): спрашиваем, только если есть новая версия.
+// silent=false (из меню трея): отвечаем в любом случае.
+async function checkForUpdates({ silent = false } = {}) {
+  if (!app.isPackaged) {
+    if (!silent) {
+      dialog.showMessageBox({ type: 'info', title: 'мяу — обновление', message: 'В dev-режиме автообновление недоступно 🌸' })
+    }
+    return
+  }
+  let info
+  try {
+    const r = await api('/download/version.json')
+    if (!r.ok) throw new Error('сервер ответил HTTP ' + r.status)
+    info = await r.json()
+  } catch (e) {
+    if (!silent) {
+      dialog.showMessageBox({ type: 'warning', title: 'мяу — обновление', message: 'Не удалось проверить обновления 😿', detail: String((e && e.message) || e) })
+    }
+    return
+  }
+  const local = app.getVersion()
+  const remote = String(info.version || '')
+  if (!remote || !isNewerVersion(remote, local)) {
+    if (!silent) {
+      dialog.showMessageBox({ type: 'info', title: 'мяу — обновление', message: `У тебя самая свежая версия 💕 (v${local})` })
+    }
+    return
+  }
+  const choice = await dialog.showMessageBox({
+    type: 'info',
+    title: 'мяу — обновление',
+    message: `Доступна новая версия: v${remote} (у тебя v${local})`,
+    detail: 'Обновить сейчас? Займёт пару минут, приложение перезапустится само.',
+    buttons: ['Обновить 💕', 'Позже'],
+    defaultId: 0,
+    cancelId: 1,
+  })
+  if (choice.response === 0) runUpdate(info)
+}
+
+// Скачивает exe с прогресс-баром и подменяет запущенный файл.
+async function runUpdate(info) {
+  updateAbort = new AbortController()
+  const local = app.getVersion()
+
+  updaterWindow = new BrowserWindow({
+    width: 400,
+    height: 330,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    show: false,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    backgroundColor: '#FFF5F7',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'updater', 'preload.js'),
+    },
+  })
+  updaterWindow.loadFile(path.join(__dirname, 'updater', 'index.html'), {
+    query: { from: local, to: String(info.version || '?') },
+  })
+  updaterWindow.once('ready-to-show', () => updaterWindow.show())
+  updaterWindow.on('closed', () => {
+    updaterWindow = null
+    updateAbort?.abort() // закрыли окно — cancels скачивание
+  })
+
+  const send = (data) => {
+    if (updaterWindow && !updaterWindow.isDestroyed()) {
+      updaterWindow.webContents.send('update:progress', data)
+    }
+  }
+
+  let tmpPath = null
+  try {
+    const auth = getAuthHeader()
+    const r = await fetch(`${MEOW_API}/download/${encodeURIComponent(info.exe)}`, {
+      headers: auth ? { Authorization: auth } : {},
+      signal: updateAbort.signal,
+    })
+    if (!r.ok) throw new Error('сервер ответил HTTP ' + r.status)
+    const total = Number(r.headers.get('content-length')) || 0
+
+    tmpPath = path.join(app.getPath('temp'), 'meow-' + info.exe)
+    const out = fs.createWriteStream(tmpPath)
+    let received = 0
+    const { Readable } = require('stream')
+    for await (const chunk of Readable.fromWeb(r.body)) {
+      received += chunk.length
+      out.write(chunk)
+      send({ stage: 'download', received, total })
+    }
+    await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())))
+
+    send({ stage: 'install' })
+    // Windows разрешает переименовать работающий exe — классический трюк portable-обновления
+    const exePath = app.getPath('exe')
+    const oldPath = exePath + '.old'
+    try { fs.unlinkSync(oldPath) } catch {}
+    fs.renameSync(exePath, oldPath)
+    try {
+      try {
+        fs.renameSync(tmpPath, exePath) // temp обычно на том же диске
+      } catch {
+        fs.copyFileSync(tmpPath, exePath) // а если нет — копируем
+      }
+    } catch (e) {
+      fs.renameSync(oldPath, exePath) // откат: старая версия остаётся рабочей
+      throw e
+    }
+
+    send({ stage: 'done' })
+    setTimeout(() => {
+      isQuiting = true
+      app.relaunch()
+      app.exit(0)
+    }, 900)
+  } catch (e) {
+    if (tmpPath) { try { fs.unlinkSync(tmpPath) } catch {} }
+    console.error('[updater]', e)
+    if (updaterWindow && !updaterWindow.isDestroyed()) {
+      updaterWindow.webContents.send('update:error', String((e && e.message) || e))
+    }
+  }
+}
+
+ipcMain.on('update:cancel', () => {
+  updateAbort?.abort()
+  if (updaterWindow) updaterWindow.close()
+})
+
+// хвост от прошлого обновления: exe.old рядом — прибираем на старте
+function cleanupOldExe() {
+  if (!app.isPackaged) return
+  try { fs.unlinkSync(app.getPath('exe') + '.old') } catch {}
+}
+
 // ─── Виджеты на рабочий стол ───
 
 function createWidget(taskId, initialTask) {
@@ -463,6 +622,10 @@ async function buildTrayMenu() {
       click: () => pollWidgets(),
     },
     {
+      label: 'Проверить обновления',
+      click: () => checkForUpdates({}),
+    },
+    {
       label: 'Сменить пользователя',
       click: () => requireLogin(),
     },
@@ -528,8 +691,11 @@ async function createTray() {
 async function startApp() {
   if (!tray) await createTray()
   if (!mainWindow) createWindow()
+  cleanupOldExe()
   pollWidgets()
   if (!pollTimer) pollTimer = setInterval(pollWidgets, 30000)
+  // через несколько секунд после старта молча глянем, нет ли новой версии
+  setTimeout(() => checkForUpdates({ silent: true }), 8000)
 }
 
 app.whenReady().then(async () => {
