@@ -84,7 +84,7 @@ jobs:
           node -e "const v=require('./package.json').version;require('fs').writeFileSync('version.json',JSON.stringify({version:v,exe:'meow-desktop-'+v+'.exe',releasedAt:new Date().toISOString(),commit:'${{ github.sha }}'},null,2))"
 
       - name: Выложить exe на desk.miew.ru/download
-        uses: appleboy/scp-action@v1.0.3
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -94,7 +94,7 @@ jobs:
           target: '/var/www/meow-download'
 
       - name: Убрать старые exe на сервере
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}

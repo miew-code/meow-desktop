@@ -71,7 +71,7 @@ jobs:
 
       - name: Выложить exe на desk.miew.ru/download
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: appleboy/scp-action@v1.0.3
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -82,7 +82,7 @@ jobs:
 
       - name: Убрать старые exe на сервере
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
