@@ -345,6 +345,26 @@
   .toast.show {
     opacity: 1;
   }
+
+  /* ── Фон-картинка записки (build/widget-design.png) ──
+     Если файл на месте — рисуем записку картинкой (нарисованную дизайном),
+     а CSS-имитацию блокнота (линии, дырки, васи-лента, скрепка) прячем.
+     Файла нет / битый — остаётся CSS-блокнот выше (фолбэк). */
+  body.has-design .widget {
+    background:
+      url('../build/widget-design.png') center / contain no-repeat,
+      linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
+  }
+  body.has-design .widget::before,   /* линии блокнота */
+  body.has-design .widget::after,    /* красная линия тетради */
+  body.has-design .holes,            /* дырки */
+  body.has-design .clip,
+  body.has-design .pin,
+  body.has-design .heart,
+  body.has-design .hearts,
+  body.has-design .washi-tape {
+    display: none;
+  }
 </style>
 </head>
 <body>
@@ -439,6 +459,12 @@
     window.electronAPI?.requestTask(TASK_ID).then(handleTask).catch(() => {})
     window.electronAPI?.onTaskUpdate(handleTask)
   }
+
+  // Фон-картинка записки: если файл дизайн-рисованной записки есть в сборке —
+  // включаем скин (класс прячем CSS-блокнот и показывает картинку)
+  const designProbe = new Image()
+  designProbe.onload = () => document.body.classList.add('has-design')
+  designProbe.src = '../build/widget-design.png'
 
   // B4: тостер для ошибок
   function showToast(message, duration = 2500) {
