@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Nunito:wght@400;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Nunito', sans-serif;
+    user-select: none;
+    overflow: hidden;
+    -webkit-app-region: drag; /* перетаскивание всего окна */
+  }
+
+  .widget {
+    width: 100%;
+    height: 100vh;
+    background: linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(255, 180, 220, 0.4);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Линии блокнота */
+  .widget::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image: repeating-linear-gradient(
+      transparent,
+      transparent 31px,
+      rgba(200, 182, 226, 0.3) 31px,
+      rgba(200, 182, 226, 0.3) 32px
+    );
+    pointer-events: none;
+  }
+
+  /* Левая красная линия (как в тетради) */
+  .widget::after {
+    content: '';
+    position: absolute;
+    top: 0; bottom: 0;
+    left: 48px;
+    width: 2px;
+    background: rgba(239, 68, 68, 0.2);
+    pointer-events: none;
+  }
+
+  /* Дырки от блокнота */
+  .holes {
+    position: absolute;
+    left: 12px;
+    top: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    align-items: center;
+    width: 20px;
+    z-index: 3;
+  }
+  .hole {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.08);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
+  }
+
+  /* Декор: кнопка сверху */
+  .pin {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20px;
+    height: 20px;
+    background: radial-gradient(circle at 35% 35%, #FF8FAB, #E63946);
+    border-radius: 50%;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    z-index: 10;
+  }
+
+  /* Декор: скрепка справа сверху */
+  .clip {
+    position: absolute;
+    top: 4px;
+    right: 16px;
+    width: 14px;
+    height: 36px;
+    border: 2.5px solid #D1A8E0;
+    border-radius: 8px;
+    border-top: none;
+    z-index: 10;
+    transform: rotate(5deg);
+  }
+  .clip::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 18px;
+    background: #D1A8E0;
+    border-radius: 0 4px 4px 0;
+  }
+
+  /* Пиксельные сердечки */
+  .hearts {
+    position: absolute;
+    top: 12px;
+    left: 60px;
+    z-index: 10;
+    display: flex;
+    gap: 4px;
+  }
+  .heart {
+    font-size: 10px;
+    opacity: 0.7;
+  }
+
+  /* Васи-лента снизу */
+  .washi-tape {
+    position: absolute;
+    bottom: -8px;
+    left: -20px;
+    width: 120px;
+    height: 28px;
+    background: repeating-linear-gradient(
+      135deg,
+      #FFD6E0 0px, #FFD6E0 8px,
+      #FFE8F0 8px, #FFE8F0 16px
+    );
+    transform: rotate(-3deg);
+    opacity: 0.8;
+    z-index: 10;
+    box-shadow: 0 2px 8px rgba(255,180,220,0.2);
+  }
+  .washi-tape-right {
+    position: absolute;
+    bottom: -8px;
+    right: -20px;
+    width: 100px;
+    height: 24px;
+    background: repeating-linear-gradient(
+      135deg,
+      #C8B6E2 0px, #C8B6E2 6px,
+      #E8DEF5 6px, #E8DEF5 12px
+    );
+    transform: rotate(4deg);
+    opacity: 0.7;
+    z-index: 10;
+  }
+
+  /* Контент */
+  .content {
+    flex: 1;
+    padding: 48px 24px 36px 60px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+    z-index: 5;
+  }
+
+  .tag-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Caveat', cursive;
+    font-size: 22px;
+    color: #C48FB0;
+    font-weight: 600;
+  }
+
+  .title {
+    font-family: 'Caveat', cursive;
+    font-size: 28px;
+    color: #4A2C4D;
+    font-weight: 700;
+    line-height: 1.3;
+    word-wrap: break-word;
+  }
+
+  .urgent-badge {
+    display: inline-block;
+    background: #FF6B6B;
+    color: white;
+    font-family: 'Nunito', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 8px;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+
+  .description {
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    color: #8B5E83;
+    line-height: 1.5;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+  }
+
+  .divider {
+    width: 60%;
+    height: 1px;
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(200, 182, 226, 0.4) 0px,
+      rgba(200, 182, 226, 0.4) 4px,
+      transparent 4px,
+      transparent 8px
+    );
+    margin: 4px 0;
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+  }
+
+  .assigned-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: contain;
+    background: rgba(255,255,255,0.6);
+    padding: 2px;
+  }
+
+  .assigned-label {
+    font-family: 'Nunito', sans-serif;
+    font-size: 13px;
+    color: #8B5E83;
+    font-weight: 600;
+  }
+
+  .from-label {
+    font-family: 'Nunito', sans-serif;
+    font-size: 11px;
+    color: #B89AB0;
+  }
+
+  .reminder {
+    font-family: 'Caveat', cursive;
+    font-size: 16px;
+    color: #D48AB0;
+    margin-top: 4px;
+  }
+
+  /* Стикер персонажа в углу */
+  .sticker {
+    position: absolute;
+    top: 36px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    transform: rotate(8deg);
+    z-index: 10;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
+  }
+
+  /* Контекстное меню (ПКМ) */
+  .context-menu {
+    display: none;
+    position: fixed;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    padding: 4px;
+    z-index: 100;
+  }
+  .context-menu button {
+    display: block;
+    width: 100%;
+    border: none;
+    background: none;
+    padding: 8px 16px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 14px;
+    color: #E63946;
+    cursor: pointer;
+    border-radius: 8px;
+    -webkit-app-region: no-drag;
+  }
+  .context-menu button:hover {
+    background: #FFF0F5;
+  }
+  .context-menu.show {
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="widget" id="widget">
+    <!-- Дырки от блокнота -->
+    <div class="holes">
+      <div class="hole"></div>
+      <div class="hole"></div>
+      <div class="hole"></div>
+      <div class="hole"></div>
+      <div class="hole"></div>
+    </div>
+
+    <!-- Декор -->
+    <div class="pin"></div>
+    <div class="clip"></div>
+    <div class="hearts">
+      <span class="heart">💕</span>
+      <span class="heart">💕</span>
+    </div>
+    <div class="washi-tape"></div>
+    <div class="washi-tape-right"></div>
+
+    <!-- Стикер персонажа -->
+    <img class="sticker" id="sticker" src="" alt="" style="display:none">
+
+    <!-- Контент -->
+    <div class="content">
+      <div class="tag-line" id="tagLine" style="display:none"></div>
+
+      <div class="title" id="title"></div>
+
+      <div class="description" id="description" style="display:none"></div>
+
+      <div class="divider"></div>
+
+      <div class="footer">
+        <img class="assigned-icon" id="assignedIcon" src="" alt="">
+        <div>
+          <div class="assigned-label" id="assignedLabel"></div>
+          <div class="from-label" id="fromLabel"></div>
+        </div>
+      </div>
+
+      <div class="reminder" id="reminder"></div>
+    </div>
+  </div>
+
+  <!-- Контекстное меню (ПКм) -->
+  <div class="context-menu" id="contextMenu">
+    <button onclick="window.electronAPI.closeWidget()">🚪 Убрать со стола</button>
+  </div>
+
+<script>
+  const API_BASE = 'https://miew.ru'
+  const TASK_ID = new URLSearchParams(location.search).get('taskId')
+
+  const USER_ICONS = {
+    kitty: 'https://miew.ru/shadow.png',
+    polechka: 'https://miew.ru/sonic.png',
+    both: '',
+  }
+  const USER_LABELS = {
+    kitty: 'Полечке',
+    polechka: 'Кошечке',
+    both: 'Общей',
+  }
+  const USER_FROM = {
+    kitty: 'от Кошечки',
+    polechka: 'от Полечки',
+    both: '',
+  }
+
+  async function loadTask() {
+    if (!TASK_ID) return
+    try {
+      const r = await fetch(`${API_BASE}/api/tasks?category=household`)
+      const j = await r.json()
+      const task = (j.tasks || []).find(t => t.id === TASK_ID)
+      if (!task) {
+        // Задача не найдена (выполнена/удалена) — закрываем виджет
+        window.electronAPI?.closeWidget()
+        return
+      }
+      // Если задача не в todo — закрываем
+      if (task.status !== 'todo') {
+        window.electronAPI?.closeWidget()
+        return
+      }
+      renderTask(task)
+    } catch (e) {
+      console.error('widget load error', e)
+    }
+  }
+
+  function renderTask(task) {
+    // Тег
+    const tagLine = document.getElementById('tagLine')
+    if (task.tag) {
+      tagLine.textContent = '#' + task.tag
+      tagLine.style.display = 'flex'
+    }
+
+    // Заголовок + приоритет
+    const title = document.getElementById('title')
+    title.innerHTML = escapeHtml(task.title)
+    if (task.priority === 'urgent') {
+      title.innerHTML += ' <span class="urgent-badge">🔥 СРОЧНО</span>'
+    }
+
+    // Описание
+    const desc = document.getElementById('description')
+    if (task.description) {
+      desc.textContent = task.description
+      desc.style.display = 'block'
+    }
+
+    // Исполнитель
+    const icon = document.getElementById('assignedIcon')
+    const label = document.getElementById('assignedLabel')
+    const from = document.getElementById('fromLabel')
+
+    if (task.assignedTo && USER_ICONS[task.assignedTo]) {
+      icon.src = USER_ICONS[task.assignedTo]
+      icon.style.display = 'block'
+      // Стикер персонажа в углу
+      const sticker = document.getElementById('sticker')
+      sticker.src = USER_ICONS[task.assignedTo]
+      sticker.style.display = 'block'
+    } else {
+      icon.style.display = 'none'
+    }
+    label.textContent = USER_LABELS[task.assignedTo] || ''
+    from.textContent = USER_FROM[task.createdBy] || ''
+
+    // Напоминание
+    const reminder = document.getElementById('reminder')
+    if (task.remindPaused) {
+      reminder.textContent = '🔕 напоминания на паузе'
+    } else if (task.dueAt) {
+      const d = new Date(task.dueAt)
+      reminder.textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+      })
+    } else {
+      reminder.textContent = 'напомню через 5 минут!'
+    }
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  }
+
+  // ПКМ — контекстное меню
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    const menu = document.getElementById('contextMenu')
+    menu.style.left = e.clientX + 'px'
+    menu.style.top = e.clientY + 'px'
+    menu.classList.add('show')
+  })
+  document.addEventListener('click', () => {
+    document.getElementById('contextMenu').classList.remove('show')
+  })
+
+  // Опрашиваем каждые 30 сек — если задача выполнилась, виджет закроется
+  loadTask()
+  setInterval(loadTask, 30000)
+</script>
+</body>
+</html>
