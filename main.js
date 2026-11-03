@@ -1,6 +1,5 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain } = require('electron')
 const path = require('path')
-const AutoLaunch = require('auto-launch')
 
 // URL веб-борды
 const MEOW_URL = 'https://miew.ru'
@@ -10,15 +9,17 @@ let tray = null
 let isQuiting = false
 let widgetWindows = new Map() // taskId → BrowserWindow
 
-// Автозапуск при старте Windows
-const autoLauncher = new AutoLaunch({
-  name: 'мяу',
-  path: app.getPath('exe'),
-})
-
-autoLauncher.isEnabled().then((isEnabled) => {
-  if (!isEnabled) autoLauncher.enable()
-}).catch(console.error)
+// Автозапуск — с защитой от ошибок (не крашим если не работает)
+let autoLauncher = null
+try {
+  const AutoLaunch = require('auto-launch')
+  autoLauncher = new AutoLaunch({ name: 'мяу', path: app.getPath('exe') })
+  autoLauncher.isEnabled().then((isEnabled) => {
+    if (!isEnabled) autoLauncher.enable().catch(() => {})
+  }).catch(() => {})
+} catch (e) {
+  console.log('[auto-launch] не работает, пропускаем')
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -27,7 +28,7 @@ function createWindow() {
     minWidth: 360,
     minHeight: 500,
     frame: false,
-    show: false,
+    show: true,
     skipTaskbar: true,
     resizable: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
