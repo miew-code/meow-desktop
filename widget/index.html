@@ -321,6 +321,30 @@
   .context-menu.show {
     display: block;
   }
+
+  /* B4: тостер для ошибок API */
+  .toast {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #C2185B;
+    color: white;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 200;
+    max-width: 220px;
+    text-align: center;
+    -webkit-app-region: no-drag;
+  }
+  .toast.show {
+    opacity: 1;
+  }
 </style>
 </head>
 <body>
@@ -345,7 +369,7 @@
     <div class="washi-tape-right"></div>
 
     <!-- Стикер персонажа -->
-    <img class="sticker" id="sticker" src="" alt="" style="display:none">
+    <img class="sticker" id="sticker" src="" alt="" style="display:none" onerror="this.style.display='none'">
 
     <!-- Контент -->
     <div class="content">
@@ -358,7 +382,7 @@
       <div class="divider"></div>
 
       <div class="footer">
-        <img class="assigned-icon" id="assignedIcon" src="" alt="">
+        <img class="assigned-icon" id="assignedIcon" src="" alt="" onerror="this.style.display='none'">
         <div>
           <div class="assigned-label" id="assignedLabel"></div>
           <div class="from-label" id="fromLabel"></div>
@@ -376,9 +400,12 @@
     <button id="btnClose">🚪 Убрать со стола</button>
   </div>
 
+  <!-- B4: тостер для ошибок API -->
+  <div class="toast" id="toast"></div>
+
 <script>
-  const API_BASE = 'https://miew.ru'
-  const AUTH = 'Basic ' + btoa('meow:0000')
+  // B10: виджет не делает HTTP-запросов — все данные приходят из main через IPC
+  const API_BASE = 'https://miew.ru' // только для URL иконок персонажей
   const TASK_ID = new URLSearchParams(location.search).get('taskId')
 
   const USER_ICONS = {
@@ -397,40 +424,42 @@
     both: '',
   }
 
-  async function loadTask() {
-    if (!TASK_ID) return
-    try {
-      const r = await fetch(`${API_BASE}/api/tasks?category=household`, {
-        headers: { Authorization: AUTH }
-      })
-      const j = await r.json()
-      const task = (j.tasks || []).find(t => t.id === TASK_ID)
-      if (!task) {
-        // Задача не найдена (выполнена/удалена) — закрываем виджет
-        window.electronAPI?.closeWidget()
-        return
-      }
-      // Если задача не в todo — закрываем
-      if (task.status !== 'todo') {
-        window.electronAPI?.closeWidget()
-        return
-      }
-      renderTask(task)
-    } catch (e) {
-      console.error('widget load error', e)
+  // B10: запрашиваем свой таск из кэша main при старте, и слушаем обновления
+  function handleTask(task) {
+    if (!task || task.status !== 'todo') {
+      // задачу выполнили/удалили — main сам закроет виджет, но подстрахуемся
+      window.electronAPI?.closeWidget()
+      return
     }
+    renderTask(task)
+  }
+
+  if (TASK_ID) {
+    window.electronAPI?.requestTask(TASK_ID).then(handleTask).catch(() => {})
+    window.electronAPI?.onTaskUpdate(handleTask)
+  }
+
+  // B4: тостер для ошибок
+  function showToast(message, duration = 2500) {
+    const toast = document.getElementById('toast')
+    toast.textContent = message
+    toast.classList.add('show')
+    setTimeout(() => toast.classList.remove('show'), duration)
   }
 
   // Действия из контекстного меню
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnComplete').onclick = async () => {
-      await window.electronAPI?.completeTask(TASK_ID)
-      // виджет закроется сам при следующем опросе
+      hideContextMenu() // B3: меню закрывается сразу
+      const res = await window.electronAPI?.completeTask(TASK_ID) // B4: проверяем результат
+      if (!res?.ok) showToast('не получилось отметить выполненным 😿')
+      // виджет закроется сам, когда main увидит status !== 'todo'
     }
     document.getElementById('btnPostpone').onclick = async () => {
-      await window.electronAPI?.postponeTask(TASK_ID)
       hideContextMenu()
-      loadTask() // обновим «напомню»
+      const res = await window.electronAPI?.postponeTask(TASK_ID)
+      if (!res?.ok) showToast('не получилось отложить 😿')
+      // main сам пушит обновлённый dueAt через task:update
     }
     document.getElementById('btnClose').onclick = () => {
       window.electronAPI?.closeWidget()
@@ -445,11 +474,14 @@
       tagLine.style.display = 'flex'
     }
 
-    // Заголовок + приоритет
+    // Заголовок + приоритет (B16: textContent + createElement вместо innerHTML+escapeHtml)
     const title = document.getElementById('title')
-    title.innerHTML = escapeHtml(task.title)
+    title.textContent = task.title || ''
     if (task.priority === 'urgent') {
-      title.innerHTML += ' <span class="urgent-badge">🔥 СРОЧНО</span>'
+      const badge = document.createElement('span')
+      badge.className = 'urgent-badge'
+      badge.textContent = '🔥 СРОЧНО'
+      title.appendChild(badge)
     }
 
     // Описание
@@ -464,15 +496,16 @@
     const label = document.getElementById('assignedLabel')
     const from = document.getElementById('fromLabel')
 
+    const sticker = document.getElementById('sticker')
     if (task.assignedTo && USER_ICONS[task.assignedTo]) {
       icon.src = USER_ICONS[task.assignedTo]
       icon.style.display = 'block'
       // Стикер персонажа в углу
-      const sticker = document.getElementById('sticker')
       sticker.src = USER_ICONS[task.assignedTo]
       sticker.style.display = 'block'
     } else {
       icon.style.display = 'none'
+      sticker.style.display = 'none' // B9: скрываем стикер тоже
     }
     label.textContent = USER_LABELS[task.assignedTo] || ''
     from.textContent = USER_FROM[task.createdBy] || ''
@@ -491,13 +524,16 @@
     }
   }
 
-  function escapeHtml(s) {
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-  }
-
   // ПКМ — контекстное меню
   function showContextMenu(x, y) {
     const menu = document.getElementById('contextMenu')
+    // B6: не вылезать за края виджета
+    const MENU_W = 180
+    const MENU_H = 124
+    if (x + MENU_W > window.innerWidth) x = window.innerWidth - MENU_W - 4
+    if (y + MENU_H > window.innerHeight) y = window.innerHeight - MENU_H - 4
+    if (x < 4) x = 4
+    if (y < 4) y = 4
     menu.style.left = x + 'px'
     menu.style.top = y + 'px'
     menu.classList.add('show')
@@ -517,9 +553,7 @@
     }
   })
 
-  // Опрашиваем каждые 30 сек — если задача выполнилась, виджет закроется
-  loadTask()
-  setInterval(loadTask, 30000)
+  // B10: опроса больше нет — main сам пушит task:update
 </script>
 </body>
 </html>

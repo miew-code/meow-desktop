@@ -57,15 +57,15 @@ meow-desktop/
 ├── main.js              # точка входа: главное окно + tray + виджеты + IPC
 ├── preload.js           # preload для главного окна (window.win.minimize/hide)
 ├── package.json         # + секция build для electron-builder
-├── manifest.json
 ├── build/
 │   ├── icon.png         # 256×256 — иконка приложения и tray (Electron сам скейлит)
 │   ├── icon-tray.png    # 32×32 — для tray на Windows
-│   ├── icon-16.png      # 16×16 — fallback для tray
-│   └── widget-design.png # скрин дизайна виджета (референс)
+│   └── icon-16.png      # 16×16 — fallback для tray
 ├── widget/
 │   ├── index.html       # разметка виджета (стиль блокнота)
 │   └── preload.js       # preload для виджета: window.electronAPI.*
+├── docs/
+│   └── widget-design.png # скрин дизайна виджета (референс, не попадает в .exe)
 └── README.md
 ```
 
@@ -91,11 +91,16 @@ npm run build      # → dist/мяу 1.0.0.exe (portable)
   ↓ window.electronAPI.closeWidget()       →  ipcMain 'close-widget'
   ↓ window.electronAPI.completeTask(id)     →  ipcMain.handle 'complete-task'
   ↓ window.electronAPI.postponeTask(id)    →  ipcMain.handle 'postpone-task'
+  ↓ window.electronAPI.requestTask(id)     →  ipcMain.handle 'get-task' (из кэша lastTasksCache)
+  ↑ ipcRenderer.on 'task:update'           ← main пушит актуальный таск каждые 30с
 ```
 
 `complete-task` и `postpone-task` шлют `PATCH /api/tasks/:id` на meow-app с правильным
-`Authorization` заголовком. Виджет закрывается **не сразу** — на следующем опросе
-`pollWidgets()` (через ≤30 сек) он увидит что задача больше не `todo` и закроется.
+`Authorization` заголовком. После PATCH main сразу вызывает `pollWidgets()` — виджет
+получает обновлённые данные через `task:update` (или закрывается, если задача ушла из todo).
+
+`get-task` — виджет при старте запрашивает свой таск из кэша `lastTasksCache` (чтобы не
+делать своего HTTP-запроса). Main пушит обновления через `task:update` каждые 30с.
 
 ## Кастомный titlebar
 
@@ -110,11 +115,14 @@ npm run build      # → dist/мяу 1.0.0.exe (portable)
 ## Виджеты: как работают
 
 1. `pollWidgets()` каждые 30 сек зовёт `GET /api/tasks?category=household`
-2. Фильтрует `status === 'todo'`
-3. Для новых задач создаёт BrowserWindow (`createWidget(taskId)`)
+2. Фильтрует `status === 'todo'`, обновляет кэш `lastTasksCache`
+3. Для новых задач создаёт BrowserWindow (`createWidget(task.id, task)`),
+   позиция — со сдвигом `(120 + size*30)`, чтобы виджеты не стакались
 4. Для задач, ушедших из todo — закрывает виджет
-5. Виджет сам опрашивает свой таск каждые 30 сек и закрывается если задача не `todo`
-6. Виджет перетаскивается (`-webkit-app-region: drag` на body)
+5. Для существующих виджетов — пушит `task:update` с актуальными данными через `webContents.send`
+6. Виджет **не делает своих HTTP-запросов** — только IPC (`requestTask` на старте + слушатель `task:update`)
+7. Виджет перетаскивается (`-webkit-app-region: drag` на body)
+8. При ошибке API в `complete-task`/`postpone-task` — виджет показывает тостер с ошибкой
 
 ## Дизайн виджета
 
@@ -144,9 +152,14 @@ npm run build      # → dist/мяу 1.0.0.exe (portable)
    `main.js`, `preload.js`, `widget/**/*`, иконки из `build/`. Без preload скрипты не
    попадут в asar-архив.
 6. **`signAndEditExecutable: false`** — обходим ошибки с winCodeSign на винде без
-   сертификата. Если будет настоящий сертификат — убрать это и подключить подпись.
-7. **Локальный dev**: `npm start` запускает Electron на текущей машине. Сайт miew.ru
+   сертификата. Держится в секции `build.win`, дублировать в npm-скрипте не нужно.
+7. **Локальный dev**: `npm start` запускает Electron на текущей машине. `npm run dev`
+   — то же, но с флагом `--dev` (открывает DevTools в detach-режиме). Сайт miew.ru
    должен быть доступен (нужен интернет).
+8. **`sandbox: true`** в `webPreferences` всех окон — preload использует только
+   `contextBridge` + `ipcRenderer`, что работает в sandboxed-режиме.
+9. **`did-fail-load`** на главном окне показывает экран «не получилось достучаться»
+   с кнопкой «Попробовать снова», а не белый экран.
 
 ## Опыт / грабли (обновлять при находках!)
 

@@ -75,15 +75,16 @@ meow-desktop/
 ├── main.js              # точка входа: главное окно + tray + виджеты + IPC
 ├── preload.js           # preload для главного окна (window.win.minimize/hide)
 ├── package.json         # + секция build для electron-builder
-├── manifest.json
 ├── AGENTS.md            # контекст для AI-ассистентов
 ├── build/
 │   ├── icon.png         # 256×256 — иконка приложения
 │   ├── icon-tray.png    # 32×32 — для tray
 │   └── icon-16.png      # 16×16 — fallback
-└── widget/
-    ├── index.html       # разметка виджета (стиль блокнота)
-    └── preload.js       # preload для виджета: window.electronAPI.*
+├── widget/
+│   ├── index.html       # разметка виджета (стиль блокнота)
+│   └── preload.js       # preload для виджета: window.electronAPI.*
+└── docs/
+    └── widget-design.png # референс дизайна (не попадает в .exe)
 ```
 
 ## Протокол разработки
