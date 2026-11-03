@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win portable --config.win.signAndEditExecutable=false"
   },
   "build": {
     "appId": "ru.miew.meow",
@@ -17,7 +17,8 @@
     },
     "win": {
       "target": "portable",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
     }
   },
   "devDependencies": {
