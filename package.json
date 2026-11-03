@@ -1,13 +1,13 @@
 {
   "name": "meow-desktop",
   "version": "1.0.0",
-  "description": "мяу 💕 — десктоп-клиент для трекера бытовых задач",
+  "description": "мяу — десктоп-клиент",
+  "author": "miew-code",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build": "electron-builder --win",
-    "build:portable": "electron-builder --win portable"
+    "build": "electron-builder --win portable"
   },
   "build": {
     "appId": "ru.miew.meow",
@@ -16,23 +16,9 @@
       "output": "dist"
     },
     "win": {
-      "target": [
-        {
-          "target": "portable",
-          "arch": ["x64"]
-        }
-      ],
-      "icon": "build/icon.png",
-      "sigzFile": false
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "runAfterFinish": true
-    },
-    "winCodeSign": false
+      "target": "portable",
+      "icon": "build/icon.png"
+    }
   },
   "devDependencies": {
     "electron": "^33.0.0",
