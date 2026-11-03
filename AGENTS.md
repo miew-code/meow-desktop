@@ -15,7 +15,8 @@
 1. **Главное окно** — BrowserWindow, грузит `https://miew.ru` (борда). Без рамки, со своим
    кастомным titlebar (кнопки `−` / `×`), скрыто из панели задач.
 2. **Tray-иконка** — системный трей Windows. ЛКМ — показать/скрыть окно. Контекстное меню:
-   Показать / Скрыть / Обновить виджеты / Автозапуск / Выход.
+   Показать / Скрыть / Обновить виджеты / **Проверить обновления** / **Сменить пользователя** /
+   Автозапуск / Выход.
 3. **Виджеты** — отдельные маленькие BrowserWindow (прозрачные, всегда поверх окон) для
    каждой `todo`-задачи. Стиль блокнота (рукописный шрифт Caveat, пастельный розовый
    фон, дырки, васи-лента). ПКМ по виджету → контекстное меню: ✓ Выполнено / ⏰ Отложить
@@ -26,6 +27,14 @@
 - **meow-app** (`github.com/miew-code/meow-app`) — Next.js веб-борда + Telegram-бот. Этот
   репо к нему обращается по HTTP через basic-auth. Если меняется API meow-app — сюда тоже
   надо править.
+
+## Память репо
+
+- `AGENTS.md` — стабильные правила (этот файл), меняется редко.
+- `docs/agents/STATUS.md` — живое состояние: что работает, последние изменения,
+  долг, блокеры. Обновлять **в конце каждой задачи** тем же пушем.
+- `docs/agents/PROMPT-FOR-AI.md` — выжимка для веб-ассистентов (z.ai и др.),
+  вставляется первым сообщением в чат. Синхронизировать при смене железных правил.
 
 ## Пользователи
 
@@ -95,7 +104,8 @@ meow-desktop/
 │   ├── index.html       # разметка виджета (стиль блокнота)
 │   └── preload.js       # preload для виджета: window.electronAPI.*
 ├── docs/
-│   └── widget-design.png # скрин дизайна виджета (референс, не попадает в .exe)
+│   ├── widget-design.png # скрин дизайна виджета (референс, не попадает в .exe)
+│   └── agents/           # STATUS.md (живое состояние) + PROMPT-FOR-AI.md
 └── README.md
 ```
 
@@ -129,6 +139,12 @@ npm run build      # локальная сборка (если очень нуж
 
 [Виджет]
   ↓ window.electronAPI.closeWidget()       →  ipcMain 'close-widget'
+
+[Окно входа / обновления]
+  ↓ window.loginAPI.submit(user, pass)     →  ipcMain.handle 'login:submit'
+  ↓ window.updateAPI.cancel()              →  ipcMain 'update:cancel'
+  ↑ ipcRenderer.on 'update:progress'       ← main шлёт {stage, received, total}
+  ↑ ipcRenderer.on 'update:error'          ← main шлёт текст ошибки
   ↓ window.electronAPI.completeTask(id)     →  ipcMain.handle 'complete-task'
   ↓ window.electronAPI.postponeTask(id)    →  ipcMain.handle 'postpone-task'
   ↓ window.electronAPI.requestTask(id)     →  ipcMain.handle 'get-task' (из кэша lastTasksCache)
@@ -227,6 +243,18 @@ Windows native menu не показывает многие эмодзи (🌸, �
 `auto-launch` иногда кидает исключения на свежих виндах. Обёрнуто в `try/catch` — если
 не работает, приложение всё равно стартует. Пользователь может вручную включить из
 tray-меню.
+
+### scp-экшены не работают на windows-раннере
+`appleboy/scp-action` на windows-latest падает: «Unsupported platform mingw64».
+Для выкладки exe на сервер не пытайся слать scp прямо из windows-джоба: exe
+передаётся через artifact, а выкладывает его отдельный ubuntu-джоб
+(`deploy-download`). Схема рабочая — не «упрощать» обратно в один job.
+
+### GitHub-секреты читаются один раз
+Создать/заменить секрет можно всегда (`gh secret set …`, работает и с пайпом
+с сервера), но **прочитать значение** созданного секрета нельзя никогда — так
+устроен GitHub. Нужны значения прод-секретов — бери молча с сервера (`.env`)
+или генерируй новые ключи; в чат/лог значения не выводить.
 
 ### Force-push 2026-11-03
 Родной main на GitHub случайно перетёрли кодом из meow-app (видимо ошибочный push без
