@@ -27,12 +27,18 @@ let updaterWindow = null // окно скачивания обновления
 let updateAbort = null // AbortController активного скачивания
 
 // Автозапуск — с защитой от ошибок (не крашим если не работает)
+// ВАЖНО: для portable-сборки app.getPath('exe') — temp-копия; в реестр раньше
+// попадал мёртвый temp-путь (автозапуск после перезагрузки молча не работал).
+// Регистрируем путь из PORTABLE_EXECUTABLE_FILE и перепроставляем его на
+// каждом старте portable, пока включён.
 let autoLauncher = null
 try {
   const AutoLaunch = require('auto-launch')
-  autoLauncher = new AutoLaunch({ name: 'мяу', path: app.getPath('exe') })
+  autoLauncher = new AutoLaunch({ name: 'мяу', path: getUserExePath() })
   autoLauncher.isEnabled().then((isEnabled) => {
-    if (!isEnabled) autoLauncher.enable().catch(() => {})
+    if (!isEnabled || process.env.PORTABLE_EXECUTABLE_FILE) {
+      autoLauncher.enable().catch(() => {})
+    }
   }).catch(() => {})
 } catch (e) {
   console.log('[auto-launch] не работает, пропускаем')
@@ -335,6 +341,15 @@ ipcMain.handle('get-resource', async (_event, pathname) => {
 // переименование работающего файла). GitHub-токен в exe не нужен — качаем
 // со своего сервера под тем же basic-auth.
 
+// Настоящий exe пользователя. Portable-сборка electron-builder при каждом
+// запуске распаковывается в %TEMP% и работает копией оттуда (app.getPath('exe')
+// указывает именно на неё). electron-builder кладёт путь к настоящему файлу
+// в env PORTABLE_EXECUTABLE_FILE — обновлять надо его. Fallback — для
+// обычной (не portable) сборки.
+function getUserExePath() {
+  return process.env.PORTABLE_EXECUTABLE_FILE || app.getPath('exe')
+}
+
 // '1.2.1' новее '1.10.0' — сравниваем численно по компонентам, не строками
 function isNewerVersion(remote, local) {
   const p = (v) => String(v).replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0)
@@ -444,8 +459,11 @@ async function runUpdate(info) {
     await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())))
 
     send({ stage: 'install' })
-    // Windows разрешает переименовать работающий exe — классический трюк portable-обновления
-    const exePath = app.getPath('exe')
+    // Windows разрешает переименовать работающий exe — классический трюк
+    // portable-обновления. ВАЖНО: у portable-сборки app.getPath('exe') — это
+    // распакованная копия в %TEMP%! Настоящий файл пользователя — в env-переменной
+    // от electron-builder (PORTABLE_EXECUTABLE_FILE). Меняем именно его.
+    const exePath = getUserExePath()
     const oldPath = exePath + '.old'
     try { fs.unlinkSync(oldPath) } catch {}
     fs.renameSync(exePath, oldPath)
@@ -461,9 +479,18 @@ async function runUpdate(info) {
     }
 
     send({ stage: 'done' })
+    // Перезапуск: стартуем НАСТОЯЩИЙ exe отдельным процессом. Копия в %TEMP%
+    // (из которой мы работаем) будет удалена обёрткой portable сразу после
+    // нашего выхода — app.relaunch() поднял бы призрака. spawn detached
+    // работает и для portable, и для обычной сборки.
+    const { spawn } = require('child_process')
     setTimeout(() => {
       isQuiting = true
-      app.relaunch()
+      try {
+        spawn(exePath, [], { detached: true, stdio: 'ignore' }).unref()
+      } catch (e) {
+        console.error('[updater] не удалось перезапустить приложение', e)
+      }
       app.exit(0)
     }, 900)
   } catch (e) {
@@ -483,7 +510,7 @@ ipcMain.on('update:cancel', () => {
 // хвост от прошлого обновления: exe.old рядом — прибираем на старте
 function cleanupOldExe() {
   if (!app.isPackaged) return
-  try { fs.unlinkSync(app.getPath('exe') + '.old') } catch {}
+  try { fs.unlinkSync(getUserExePath() + '.old') } catch {}
 }
 
 // ─── Виджеты на рабочий стол ───
