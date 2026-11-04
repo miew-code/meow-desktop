@@ -157,18 +157,8 @@
     z-index: 10;
   }
 
-  /* Стикер персонажа в углу — поверх скина */
-  .sticker {
-    position: absolute;
-    top: 36px;
-    right: 12px;
-    width: 44px;
-    height: 44px;
-    object-fit: contain;
-    transform: rotate(8deg);
-    z-index: 10;
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
-  }
+  /* Стикер персонажа в углу убран (v1.5.2) — JS-added <img> дублировал вшитый
+     в скин Shadow. Теперь только статичный стикер из скина. */
 
   /* ─── Контент: расположение как в docs/widget-design.png ─── */
   /* Координаты в % от размеров виджета, position: absolute — текст лежит
@@ -187,9 +177,8 @@
     left: 24%;
     right: 14%;
     display: flex;
-    justify-content: space-between;
     align-items: baseline;
-    gap: 8px;
+    gap: 14px;
   }
   .header-label {
     font-family: 'Caveat', cursive;
@@ -213,7 +202,7 @@
     position: absolute;
     top: 30%;
     left: 24%;
-    right: 14%;
+    max-width: 62%; /* подложка по длине текста, не до края; cap тот же, что и было */
     background: rgba(255, 179, 217, 0.55);
     padding: 6px 14px;
     border-radius: 8px;
@@ -246,7 +235,7 @@
     position: absolute;
     top: 48%;
     left: 30%;
-    right: 8%;
+    right: 18%;
     font-family: 'Caveat', cursive;
     font-size: 22px;
     font-weight: 600;
@@ -260,7 +249,7 @@
     position: absolute;
     top: 52%;
     left: 30%;
-    right: 8%;
+    right: 18%;
     font-family: 'Caveat', cursive;
     font-size: 22px;
     font-weight: 600;
@@ -305,6 +294,7 @@
     font-size: 22px;
     font-weight: 700;
     color: #C2185B;
+    text-align: center;
     word-wrap: break-word;
   }
 
@@ -424,9 +414,6 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- Стикер персонажа в углу (поверх скина) -->
-    <img class="sticker" id="sticker" src="" alt="" style="display:none" onerror="this.style.display='none'">
-
     <!-- Контент — позиционирование как в docs/widget-design.png -->
     <div class="content">
       <div class="header-row">
@@ -538,17 +525,6 @@
     }
   })
 
-  // Картинка с сервера за basic-auth: main отдаёт data-URL, на провал — прячем
-  async function setProtectedImage(imgEl, pathname) {
-    const dataUrl = await window.electronAPI?.getResource(pathname)
-    if (dataUrl) {
-      imgEl.src = dataUrl
-      imgEl.style.display = 'block'
-    } else {
-      imgEl.style.display = 'none'
-    }
-  }
-
   function renderTask(task) {
     // #tag — справа в строке заголовка
     const tagLine = document.getElementById('tagLine')
@@ -609,14 +585,6 @@
       priorityLine.style.display = 'block'
     } else {
       priorityLine.style.display = 'none'
-    }
-
-    // Стикер персонажа в углу
-    const sticker = document.getElementById('sticker')
-    if (task.assignedTo && USER_ICONS[task.assignedTo]) {
-      setProtectedImage(sticker, USER_ICONS[task.assignedTo])
-    } else {
-      sticker.style.display = 'none'
     }
 
     // Напоминание
