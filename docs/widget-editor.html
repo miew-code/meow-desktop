@@ -6,6 +6,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Comfortaa:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- Эталонная картинка встроена как base64 — работает оффлайн через file://
+     (Chrome блокирует внешние картинки в file:// документах).
+     Регенерируется скриптом scripts/embed-reference-image.py -->
+<script src="reference-image.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -57,7 +61,9 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    background: url('widget-design-reference.png') center / 100% 100% no-repeat;
+    /* Картинка ставится через CSS-переменную --ref-image из JS (см. ниже).
+       Так работает оффлайн через file:// (Chrome блокирует внешние URL). */
+    background: var(--ref-image, none) center / 100% 100% no-repeat;
     pointer-events: none;
     opacity: 0.85;
   }
@@ -181,7 +187,7 @@
     width: 100%;
     height: 100%;
     position: relative;
-    background: url('widget-design-reference.png') center / 100% 100% no-repeat;
+    background: var(--ref-image, none) center / 100% 100% no-repeat;
     overflow: hidden;
   }
   .preview-content {
@@ -886,7 +892,7 @@
         showToast('📷 Скриншот скачан')
       })
     }
-    img.src = 'widget-design-reference.png'
+    img.src = window.MEOW_REFERENCE_IMAGE || 'widget-design-reference.png'
   }
 
   document.getElementById('cbGrid').onchange = (e) => {
@@ -964,6 +970,11 @@
   }
 
   // ====== Инициализация ======
+  // Подставляем встроенную base64-картинку в CSS-переменную.
+  // Так работает оффлайн через file:// (Chrome блокирует url('file.png')).
+  if (window.MEOW_REFERENCE_IMAGE) {
+    document.documentElement.style.setProperty('--ref-image', `url("${window.MEOW_REFERENCE_IMAGE}")`)
+  }
   renderForbidden()
   renderBlocks()
   applyTaskToPreview('default')
