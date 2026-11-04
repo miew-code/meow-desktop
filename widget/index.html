@@ -160,7 +160,18 @@
   /* Стикер персонажа в углу убран (v1.5.2) — JS-added <img> дублировал вшитый
      в скин Shadow. Теперь только статичный стикер из скина. */
 
-  /* ─── v2.0.0: shape-outside — текст ОБТЕКАЕТ стикер автоматически ─── */
+  /* ─── v2.0.0: shape-outside — текст ОБТЕКАЕТ стикер автоматически ───
+     v2.0.1: координаты exclusion'а выровнены под РЕАЛЬНЫЙ bbox Shadow
+     на скин-картинке (а не на глаз). Как калибровать (для будущих AI-агентов):
+       1. Открой build/widget-design.png (1097×1100) в редакторе, обведи Shadow
+          прямоугольником. Получишь, скажем, x0..x1, y0..y1 в пикселях картинки.
+       2. Переведи в координаты виджета (530×500):
+            wx = x * 530 / 1097,  wy = y * 500 / 1100
+       3. Подставь в формулу ниже (margin-right и width/height должны давать
+          левый край = wx0 - 5px, правый = wx1 + 5px).
+     Текущие значения: Shadow ≈ x=338..430, y=102..223 в виджете.
+     Exclusion: left=328, right=445 → width=117, margin-right = 480 - 445 = 35.
+     Top=95 (margin-top=20 от padding-top 75), height=145 → bottom=240. */
   .content {
     position: absolute;
     inset: 0;
@@ -169,18 +180,15 @@
     padding: 75px 50px 80px 70px;
   }
 
-  /* Зона стикера Shadow — float right + shape-outside
-     Текст в normal flow обтекает эту зону автоматически.
-     Координаты из VLM-анализа скина (700-895×225-480 в 1097×1100). */
+  /* Зона стикера Shadow — float right, текст в normal flow обтекает её.
+     Без shape-outside: простой прямоугольник надёжнее ellipse — у ellipse
+     по краям зоны текст может заходить на уши/хвост Shadow. */
   .sticker-exclusion {
     float: right;
-    width: 100px;
-    height: 130px;
+    width: 117px;
+    height: 145px;
     margin-top: 20px;
-    margin-right: -10px;
-    shape-outside: ellipse(50% 50% at 50% 50%);
-    -webkit-shape-outside: ellipse(50% 50% at 50% 50%);
-    background: transparent;
+    margin-right: 35px;
   }
 
   /* Заголовок + тег — inline, на одной строке */
@@ -287,11 +295,15 @@
     word-wrap: break-word;
   }
 
-  /* Кнопка ↻ — absolute, правый нижний угол */
+  /* Кнопка ↻ — absolute, правый край виджета.
+     v2.0.1: перенесена ВЫШЕ (bottom 30→110) — раньше висела на васи-ленте
+     и частично за пределами листа. Теперь между «Приоритет:» и «⏰ напомню»,
+     на чистом розовом фоне. Бумага в скине ≈ x=62..489, y=50..476 (виджет 530×500);
+     васи-лента снизу-справа ≈ x=370..483, y=398..477. */
   .refresh-btn {
     position: absolute;
-    bottom: 30px;
-    right: 30px;
+    bottom: 110px;
+    right: 55px;
     width: 28px;
     height: 28px;
     border-radius: 50%;

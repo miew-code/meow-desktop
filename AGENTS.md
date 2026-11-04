@@ -224,27 +224,46 @@ Titlebar — **отдельная полоска сверху** (не слива
 
 ### Расположение текста в виджете
 
-С v1.7.0 — **flexbox column** вместо `position: absolute` с % координатами. Текст
-стекается естественно с своими высотами + `gap: 8px`, адаптируется под длину
-контента. `.content` имеет `padding: 60px 50px 70px 70px` — оставляет место под
-декор скина (pin/clip сверху, washi tape снизу, дырки с красной линией слева,
-стикер Shadow справа сверху).
+С v2.0.0 — **CSS `shape-outside` через `float: right` зону `.sticker-exclusion`**.
+Текстовые блоки лежат в normal flow внутри `.content` (position absolute, inset:0,
+padding 75/50/80/70) и автоматически обтекают невидимую зону поверх стикера Shadow.
+`.reminder` и `.refresh-btn` — `position: absolute` (вне normal flow). Подробнее —
+в комментарии в начале секции `.sticker-exclusion` в `widget/index.html` (там же
+инструкция по калибровке под новый скин).
+
+**Калибровка `.sticker-exclusion` под новый `widget-design.png`** (если Shadow
+сдвинулся/изменился в дизайне):
+1. Открой `build/widget-design.png` (1097×1100) в редакторе, обведи Shadow
+   прямоугольником → получишь `x0..x1, y0..y1` в пикселях картинки.
+2. Переведи в координаты виджета 530×500:
+   `wx = x * 530 / 1097`,  `wy = y * 500 / 1100`.
+3. В CSS `.sticker-exclusion`:
+   - `width  = (wx1 - wx0) + 10`  (5px запас с каждой стороны)
+   - `margin-right = 480 - (wx1 + 5)`  (480 = content-right = 530 - padding-right 50)
+   - `height = (wy1 - wy0) + 20`  (10px запас с каждой стороны)
+   - `margin-top = wy0 - 75 - 10`  (75 = padding-top)
+4. **Не используй `shape-outside: ellipse()`** — он сужает зону по краям и
+   открывает уши/хвост Shadow. Простой прямоугольник надёжнее. Был баг в v2.0.0.
+
+Текущие значения (v2.0.1): Shadow ≈ x=338..430, y=102..222 → exclusion width 117,
+height 145, margin-top 20, margin-right 35 → bbox x=328..445, y=95..240.
 
 | Блок | Layout | Шрифт | Что отображает |
 |---|---|---|---|
-| `.header-row` («Новая задачка!» + `#tag`) | flex row packed left, gap 14px | **Caveat** 26px / **Comfortaa** 800 uppercase 14px | статичный лейбл + `task.tag` |
-| `.main-task` | `align-self: flex-start`, по длине текста, на розовой плашке | **Comfortaa** 800 uppercase 18px | `task.title` |
-| `.subtask` | `align-self: flex-start`, `margin-left: 14%` | **Comfortaa** 600 uppercase 13px | `task.description` |
-| `.to-line` | `align-self: flex-end` (прижато вправо) | **Comfortaa** 24px | «Кому: » + `USER_LABELS[task.assignedTo]` |
-| `.from-line` | `align-self: flex-end` | **Comfortaa** 24px | «От: » + `USER_NAMES_FROM[task.createdBy]` |
-| `.category-line` | `align-self: flex-start` | **Comfortaa** 24px | «Категория: » + `CATEGORY_LABELS[task.category]` |
-| `.priority-line` | `align-self: flex-start` | **Comfortaa** 24px | «Приоритет: » + `PRIORITY_LABELS[task.priority]` |
-| `.reminder` | `margin-top: auto` (внизу) + `align-self: center` | **Comfortaa** 700 24px, ярко-розовый | `remindPaused`→«🔕 …»; `dueAt`→«⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
-| `.refresh-btn` | `position: absolute; top:6px; right:6px` (в углу виджета) | **Comfortaa** 13px, ↻ | кнопка обновления — при клике шлёт IPC `widget:refresh`, main зовёт `pollWidgets()`, крутится (`animation: refresh-spin`) пока не придёт `task:update` |
+| `.header-label` («Новая задачка!») + `.tag-line` (`#tag`) | inline на одной строке (выше exclusion'а, y≈77) | **Comfortaa** 16px / 12px 800 uppercase | статичный лейбл + `task.tag` |
+| `.sticker-exclusion` | `float: right`, width 117, height 145, margin-top 20, margin-right 35 | — | невидимая зона, обтекаемая текстом |
+| `.main-task` | `display: inline-block`, `max-width: 60%`, на розовой плашке | **Caveat** 16px 800 uppercase | `task.title` |
+| `.subtask` | normal flow, обтекает exclusion | **Comfortaa** 11px 600 uppercase | `task.description` |
+| `.to-line` | normal flow, `text-align: right`, обтекает exclusion | **Comfortaa** 14px 600 | «Кому: » + `USER_LABELS[task.assignedTo]` |
+| `.from-line` | normal flow, `text-align: right` | **Comfortaa** 14px 600 | «От: » + `USER_NAMES_FROM[task.createdBy]` |
+| `.category-line` | normal flow (ниже exclusion) | **Comfortaa** 11px 400 | «Категория: » + `CATEGORY_LABELS[task.category]` |
+| `.priority-line` | normal flow (ниже exclusion) | **Comfortaa** 15px 600 | «Приоритет: » + `PRIORITY_LABELS[task.priority]` |
+| `.reminder` | `position: absolute; bottom: 80px; left: 70px; right: 50px` | **Comfortaa** 20px 700, ярко-розовый | `remindPaused`→«🔕 …»; `dueAt`→«⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
+| `.refresh-btn` | `position: absolute; bottom: 110px; right: 55px` (внутри листа, между приоритетом и напоминанием) | **Comfortaa** 26px, ↻ | кнопка обновления — при клике шлёт IPC `widget:refresh`, main зовёт `pollWidgets()`, крутится пока не придёт `task:update` |
 
 Шрифты (с v1.8.0): **Comfortaa** (geometric rounded, Cyrillic ✓) для тела +
-**Caveat** (handwritten) только для `.header-label` «Новая задачка!». Раньше
-были Caveat + Nunito. `@import` грузит `Caveat:wght@700` + `Comfortaa:wght@400;500;600;700`.
+**Caveat** (handwritten) для `.main-task` (с v1.9.1 — раньше был для `.header-label`).
+`@import` грузит `Caveat:wght@400;700` + `Comfortaa:wght@400;500;600;700;800`.
 
 urgent-бейдж «🔥 СРОЧНО» на title убран (v1.4.0) — приоритет виден только строкой
 «Приоритет: Срочная». Иконки персонажа в строке «Кому:» тоже нет. JS-added
