@@ -170,8 +170,9 @@
     pointer-events: none;
     display: flex;
     flex-direction: column;
-    padding: 60px 50px 70px 70px;
-    gap: 8px;
+    justify-content: space-between;
+    padding: 75px 50px 80px 70px;
+    gap: 4px;
   }
 
   /* Строка 1: «Новая задачка!» + #tag (packed left) */
@@ -227,28 +228,25 @@
     word-wrap: break-word;
   }
 
-  /* «Кому: …» — Comfortaa, прижато вправо, НО с отступом чтобы не заезжать
-     на стикер Shadow (вшит в скин в правом верхнем углу) */
+  /* «Кому: …» — Comfortaa слева, с отступом для визуальной группировки */
   .to-line {
-    align-self: flex-end;
-    margin-right: 80px;
+    align-self: flex-start;
+    margin-left: 20%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
-    text-align: right;
     word-wrap: break-word;
   }
 
-  /* «От: …» — Comfortaa, прижато вправо, с отступом от стикера */
+  /* «От: …» — Comfortaa слева, под «Кому:» */
   .from-line {
-    align-self: flex-end;
-    margin-right: 80px;
+    align-self: flex-start;
+    margin-left: 20%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
-    text-align: right;
     word-wrap: break-word;
   }
 
@@ -274,7 +272,6 @@
 
   /* «Напомню …» — Caveat внизу по центру, ярко-розовый */
   .reminder {
-    margin-top: auto;
     align-self: center;
     font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
@@ -284,24 +281,21 @@
     word-wrap: break-word;
   }
 
-  /* Кнопка обновления в углу виджета — ↻, при клике триггерит pollWidgets()
-     в main, крутится пока не придёт task:update */
+  /* Кнопка обновления ↻ — в header-row, справа от #tag */
   .refresh-btn {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 22px;
-    height: 22px;
+    margin-left: auto;
+    width: 28px;
+    height: 28px;
     border: none;
-    background: rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.6);
     border-radius: 50%;
-    font-size: 13px;
+    font-size: 16px;
     font-family: 'Comfortaa', sans-serif;
     color: #8B5E83;
     cursor: pointer;
     -webkit-app-region: no-drag;
     pointer-events: auto;
-    z-index: 50;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -434,14 +428,12 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- Кнопка обновления в углу -->
-    <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
-
     <!-- Контент — flexbox column, адаптируется под длину текста -->
     <div class="content">
       <div class="header-row">
         <span class="header-label">Новая задачка!</span>
         <span class="tag-line" id="tagLine" style="display:none"></span>
+        <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
       </div>
       <div class="main-task" id="title"></div>
       <div class="subtask" id="description" style="display:none"></div>
