@@ -149,7 +149,6 @@ function createWindow() {
     frame: false,
     titleBarStyle: 'hidden',
     show: true,
-    skipTaskbar: true,
     resizable: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
@@ -185,6 +184,11 @@ function createWindow() {
   // Кастомный titlebar (минимизировать / закрыть) — вставляем на страницу после загрузки
   mainWindow.webContents.on('did-finish-load', () => {
     mainWindow.webContents.insertCSS(`
+      /* Отдельная titlebar-полоска поверх борды: свой фон + разделитель,
+         не сливается с хедером miew.ru. Контент борды сдвигаем вниз на 32px,
+         sticky-хедер сайта — тоже (иначе прилипнет к y=0 и уедет под titlebar). */
+      body { padding-top: 32px !important; }
+      header { top: 32px !important; }
       .meow-titlebar {
         position: fixed;
         top: 0; left: 0; right: 0;
@@ -194,22 +198,23 @@ function createWindow() {
         justify-content: flex-end;
         -webkit-app-region: drag;
         z-index: 99999;
-        background: transparent;
+        background: rgba(255, 245, 247, 0.95);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border-bottom: 1px solid rgba(255, 179, 217, 0.4);
         pointer-events: none;
       }
       .meow-titlebar button {
         -webkit-app-region: no-drag;
         pointer-events: auto;
-        width: 36px;
-        height: 28px;
+        width: 40px;
+        height: 32px;
         border: none;
         background: transparent;
         color: #8B5E83;
-        font-size: 16px;
+        font-size: 18px;
         font-family: system-ui, sans-serif;
         cursor: pointer;
-        border-radius: 6px;
-        margin-right: 4px;
         line-height: 1;
       }
       .meow-titlebar button:hover {
@@ -580,10 +585,10 @@ function createWidget(taskId, initialTask) {
   // B5: позиция со сдвигом, чтобы виджеты не стакались в одной точке
   const offset = (widgetWindows.size % 8) * 30
   const widget = new BrowserWindow({
-    width: 240,
-    height: 360,
-    minWidth: 180,
-    minHeight: 260,
+    width: 360,
+    height: 480,
+    minWidth: 280,
+    minHeight: 360,
     x: 120 + offset,
     y: 120 + offset,
     frame: false,
