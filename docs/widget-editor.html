@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>мяу — редактор раскладки виджета</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: #1a1a26;
+    color: #ddd;
+    padding: 16px;
+    min-height: 100vh;
+  }
+  h1 { font-size: 16px; margin-bottom: 12px; }
+  .layout {
+    display: grid;
+    grid-template-columns: 530px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  /* Сцена с виджетом */
+  .stage-wrap {
+    background: #0e0e18;
+    padding: 16px;
+    border-radius: 8px;
+  }
+  .stage-label {
+    font-size: 12px;
+    color: #888;
+    margin-bottom: 8px;
+  }
+  .stage {
+    width: 530px;
+    height: 500px;
+    position: relative;
+    border: 1px solid #333;
+    background: #000;
+    overflow: hidden;
+  }
+  .stage-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Картинка эталона лежит рядом: docs/widget-design-reference.png */
+    background: url('widget-design-reference.png') center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+  /* Сетка-ориентир */
+  .stage-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px);
+    background-size: 50px 50px;
+  }
+  /* Перетаскиваемый блок */
+  .block {
+    position: absolute;
+    cursor: move;
+    user-select: none;
+    border: 1.5px dashed rgba(255, 220, 100, 0.8);
+    background: rgba(255, 220, 100, 0.08);
+    color: #ffd;
+    font-size: 11px;
+    padding: 3px 6px;
+    overflow: hidden;
+    min-width: 30px;
+    min-height: 16px;
+    line-height: 1.2;
+  }
+  .block.selected {
+    border-color: #ff6ec7;
+    background: rgba(255, 110, 199, 0.18);
+    color: #fff;
+    z-index: 100;
+  }
+  .block .label {
+    position: absolute;
+    top: -16px;
+    left: 0;
+    font-size: 10px;
+    color: #ff6ec7;
+    background: rgba(0,0,0,0.7);
+    padding: 1px 4px;
+    border-radius: 2px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .block .handle {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 10px;
+    height: 10px;
+    background: #ff6ec7;
+    cursor: nwse-resize;
+    border-radius: 2px;
+  }
+  /* Панель управления */
+  .panel {
+    background: #0e0e18;
+    padding: 16px;
+    border-radius: 8px;
+  }
+  .panel h2 {
+    font-size: 14px;
+    margin-bottom: 8px;
+    color: #ff6ec7;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .controls button, .controls select {
+    background: #2a2a40;
+    color: #ddd;
+    border: 1px solid #4a4a6a;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .controls button:hover { background: #3a3a55; }
+  .controls button.primary {
+    background: #ff6ec7;
+    color: #1a1a26;
+    border-color: #ff6ec7;
+    font-weight: 600;
+  }
+  .selected-info {
+    font-size: 12px;
+    color: #aaa;
+    margin-bottom: 12px;
+    min-height: 36px;
+    padding: 8px;
+    background: #161620;
+    border-radius: 4px;
+    font-family: monospace;
+  }
+  .selected-info b { color: #ff6ec7; }
+  textarea.css-output {
+    width: 100%;
+    height: 320px;
+    background: #0a0a14;
+    color: #b8f5b8;
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 8px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  .hint {
+    font-size: 11px;
+    color: #888;
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .hint code {
+    background: #2a2a40;
+    padding: 1px 4px;
+    border-radius: 2px;
+    color: #ffd;
+  }
+  .toast {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #ff6ec7;
+    color: #1a1a26;
+    padding: 8px 16px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 1000;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <h1>🌸 Редактор раскладки виджета — meow-desktop (530×500)</h1>
+
+  <div class="layout">
+    <div class="stage-wrap">
+      <div class="stage-label">Эталон: docs/widget-design-reference.png · Двигай блоки мышкой, тяни за уголок для ресайза</div>
+      <div class="stage" id="stage">
+        <div class="stage-bg"></div>
+        <div class="stage-grid"></div>
+        <!-- Блоки добавляются через JS -->
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Управление</h2>
+      <div class="controls">
+        <button id="btnReset">Сбросить к эталону</button>
+        <button id="btnApply">Применить к виджету</button>
+        <button id="btnCopy" class="primary">Скопировать CSS</button>
+      </div>
+      <div class="selected-info" id="selInfo">
+        Кликни на блок, чтобы выбрать. Перетаскивай мышкой. Тяни за розовый уголок для ресайза.
+      </div>
+      <h2>CSS для widget/index.html</h2>
+      <textarea class="css-output" id="cssOut" readonly></textarea>
+      <div class="hint">
+        Как использовать:
+        <br>1. Подвинь блоки так, чтобы они совпадали с текстом на эталоне.
+        <br>2. Нажми <code>Скопировать CSS</code>.
+        <br>3. Вставь в <code>widget/index.html</code> (замени правила для соответствующих классов).
+        <br>4. Проверь через <code>node scripts/check-widget-layout.js</code>.
+        <br><br>
+        Блоки используют <code>position: absolute</code> с координатами в пикселях. Это специально —
+        так точнее, чем flex/float, и легко править.
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  // Список блоков и их стартовые позиции (в пикселях виджета 530×500).
+  // Синхронизировано с docs/widget-zones.md (целевые зоны из эталона).
+  const BLOCKS = [
+    { id: 'headerLabel', cls: 'header-label', label: '«Новая задачка!»',   text: 'Новая задачка!', x: 210, y: 72,  w: 137, h: 21 },
+    { id: 'tagLine',     cls: 'tag-line',     label: '#tag',                text: '#КУХНЯ',         x: 109, y: 157, w: 175, h: 16 },
+    { id: 'title',       cls: 'main-task',    label: 'task.title',          text: 'ПОМЫТЬ ПОСУДУ',  x: 131, y: 98,  w: 246, h: 48 },
+    { id: 'description', cls: 'subtask',      label: 'task.description',    text: 'подзадача текст',x: 76,  y: 173, w: 304, h: 63 },
+    { id: 'categoryLine',cls: 'category-line',label: 'Категория:',          text: 'Категория: Бытовое', x: 79, y: 243, w: 126, h: 15 },
+    { id: 'fromLine',    cls: 'from-line',    label: 'От:',                 text: 'От: Полечки',    x: 344, y: 255, w: 98,  h: 15 },
+    { id: 'toLine',      cls: 'to-line',      label: 'Кому:',               text: 'Кому: Кошечке',  x: 333, y: 279, w: 107, h: 16 },
+    { id: 'priorityLine',cls: 'priority-line',label: 'Приоритет:',          text: 'Приоритет: Срочная', x: 172, y: 361, w: 180, h: 18 },
+    { id: 'reminder',    cls: 'reminder',     label: 'Напомню…',            text: 'Напомню через 5 минут!', x: 120, y: 380, w: 271, h: 26 },
+    { id: 'refreshBtn',  cls: 'refresh-btn',  label: 'кнопка ↻',            text: '↻',              x: 251, y: 422, w: 27,  h: 26 },
+  ]
+
+  // Сохраняем оригинал для Reset
+  const ORIGINAL = BLOCKS.map(b => ({ ...b }))
+
+  const stage = document.getElementById('stage')
+  const cssOut = document.getElementById('cssOut')
+  const selInfo = document.getElementById('selInfo')
+  const toast = document.getElementById('toast')
+  let selected = null
+
+  // Стилизация блоков по ролям
+  const STYLES = {
+    headerLabel: { color: '#C2185B', fontWeight: 700, fontSize: '14px', textDecoration: 'underline' },
+    tagLine:     { color: '#8B5E83', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' },
+    title:       { color: '#46164b', fontWeight: 800, fontSize: '13px', textTransform: 'uppercase', background: 'rgba(255,179,217,0.55)', borderRadius: '4px', textAlign: 'center' },
+    description: { color: '#8B5E83', fontWeight: 600, fontSize: '10px', textTransform: 'uppercase' },
+    categoryLine:{ color: '#4A2C4D', fontWeight: 400, fontSize: '11px' },
+    fromLine:    { color: '#4A2C4D', fontWeight: 600, fontSize: '13px', textAlign: 'right' },
+    toLine:      { color: '#4A2C4D', fontWeight: 600, fontSize: '13px', textAlign: 'right' },
+    priorityLine:{ color: '#4A2C4D', fontWeight: 600, fontSize: '14px' },
+    reminder:    { color: '#C2185B', fontWeight: 700, fontSize: '18px', textAlign: 'center' },
+    refreshBtn:  { color: '#8B5E83', fontWeight: 400, fontSize: '24px', background: 'rgba(255,255,255,0.6)', borderRadius: '50%', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  }
+
+  function renderBlocks() {
+    // Удаляем старые блоки
+    stage.querySelectorAll('.block').forEach(el => el.remove())
+    for (const b of BLOCKS) {
+      const el = document.createElement('div')
+      el.className = 'block'
+      el.dataset.id = b.id
+      el.style.left = b.x + 'px'
+      el.style.top = b.y + 'px'
+      el.style.width = b.w + 'px'
+      el.style.height = b.h + 'px'
+      const st = STYLES[b.id] || {}
+      Object.assign(el.style, st)
+      el.innerHTML = `
+        <span class="label">${b.label}</span>
+        ${b.text}
+        <div class="handle"></div>
+      `
+      stage.appendChild(el)
+      attachDrag(el, b)
+    }
+    updateCss()
+  }
+
+  function attachDrag(el, block) {
+    let mode = null // 'move' | 'resize'
+    let startX, startY, origX, origY, origW, origH
+
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      selectBlock(block.id)
+      const isHandle = e.target.classList.contains('handle')
+      mode = isHandle ? 'resize' : 'move'
+      startX = e.clientX
+      startY = e.clientY
+      origX = block.x
+      origY = block.y
+      origW = block.w
+      origH = block.h
+
+      function onMove(ev) {
+        const dx = ev.clientX - startX
+        const dy = ev.clientY - startY
+        if (mode === 'move') {
+          block.x = Math.max(0, Math.min(530 - block.w, origX + dx))
+          block.y = Math.max(0, Math.min(500 - block.h, origY + dy))
+        } else if (mode === 'resize') {
+          block.w = Math.max(20, origW + dx)
+          block.h = Math.max(14, origH + dy)
+          // Не вылезать за stage
+          if (block.x + block.w > 530) block.w = 530 - block.x
+          if (block.y + block.h > 500) block.h = 500 - block.y
+        }
+        el.style.left = block.x + 'px'
+        el.style.top = block.y + 'px'
+        el.style.width = block.w + 'px'
+        el.style.height = block.h + 'px'
+        updateCss()
+        updateSelInfo()
+      }
+      function onUp() {
+        document.removeEventListener('mousemove', onMove)
+        document.removeEventListener('mouseup', onUp)
+        mode = null
+      }
+      document.addEventListener('mousemove', onMove)
+      document.addEventListener('mouseup', onUp)
+    })
+  }
+
+  function selectBlock(id) {
+    selected = BLOCKS.find(b => b.id === id)
+    document.querySelectorAll('.block').forEach(el => {
+      el.classList.toggle('selected', el.dataset.id === id)
+    })
+    updateSelInfo()
+  }
+
+  function updateSelInfo() {
+    if (!selected) {
+      selInfo.innerHTML = 'Кликни на блок, чтобы выбрать. Перетаскивай мышкой. Тяни за розовый уголок для ресайза.'
+      return
+    }
+    selInfo.innerHTML = `<b>${selected.label}</b> (.${selected.cls})<br>` +
+      `top: ${selected.y}px · left: ${selected.x}px · width: ${selected.w}px · height: ${selected.h}px`
+  }
+
+  function updateCss() {
+    // Генерируем CSS-блок для widget/index.html
+    const lines = []
+    lines.push('/* === Сгенерировано в редакторе раскладки виджета ===')
+    lines.push('   Скопируй нужные правила в widget/index.html */')
+    lines.push('')
+    for (const b of BLOCKS) {
+      lines.push(`.${b.cls} {`)
+      lines.push(`  position: absolute;`)
+      lines.push(`  top: ${b.y}px;`)
+      lines.push(`  left: ${b.x}px;`)
+      lines.push(`  width: ${b.w}px;`)
+      if (b.id === 'refreshBtn') {
+        lines.push(`  height: ${b.h}px;`)
+      }
+      lines.push(`}`)
+      lines.push('')
+    }
+    cssOut.value = lines.join('\n')
+  }
+
+  // Сброс к эталону
+  document.getElementById('btnReset').onclick = () => {
+    BLOCKS.forEach((b, i) => Object.assign(b, ORIGINAL[i]))
+    selected = null
+    renderBlocks()
+    showToast('Сброшено к эталонным позициям')
+  }
+
+  // Применить к виджету — открывает widget/index.html?task=long в новой вкладке
+  document.getElementById('btnApply').onclick = () => {
+    window.open('index.html?task=long', '_blank')
+    showToast('Открыл виджет с тестовым таском (CSS нужно вставить вручную)')
+  }
+
+  // Скопировать CSS
+  document.getElementById('btnCopy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(cssOut.value)
+      showToast('CSS скопирован в буфер обмена ✓')
+    } catch (e) {
+      // Fallback для старых браузеров
+      cssOut.select()
+      document.execCommand('copy')
+      showToast('CSS скопирован (fallback) ✓')
+    }
+  }
+
+  function showToast(msg) {
+    toast.textContent = msg
+    toast.classList.add('show')
+    setTimeout(() => toast.classList.remove('show'), 1800)
+  }
+
+  // Клик вне блока — снять выделение
+  stage.addEventListener('mousedown', (e) => {
+    if (e.target === stage || e.target.classList.contains('stage-bg') || e.target.classList.contains('stage-grid')) {
+      selected = null
+      document.querySelectorAll('.block').forEach(el => el.classList.remove('selected'))
+      updateSelInfo()
+    }
+  })
+
+  // Стрелки для точной настройки выбранного блока
+  document.addEventListener('keydown', (e) => {
+    if (!selected) return
+    const step = e.shiftKey ? 10 : 1
+    let moved = false
+    if (e.key === 'ArrowLeft')  { selected.x = Math.max(0, selected.x - step); moved = true }
+    if (e.key === 'ArrowRight') { selected.x = Math.min(530 - selected.w, selected.x + step); moved = true }
+    if (e.key === 'ArrowUp')    { selected.y = Math.max(0, selected.y - step); moved = true }
+    if (e.key === 'ArrowDown')  { selected.y = Math.min(500 - selected.h, selected.y + step); moved = true }
+    if (moved) {
+      e.preventDefault()
+      const el = stage.querySelector(`.block[data-id="${selected.id}"]`)
+      el.style.left = selected.x + 'px'
+      el.style.top = selected.y + 'px'
+      updateCss()
+      updateSelInfo()
+    }
+  })
+
+  renderBlocks()
+</script>
+</body>
+</html>
