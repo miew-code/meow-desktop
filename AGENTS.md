@@ -323,17 +323,18 @@ basic-auth. `<img src>` из рендерера **не шлёт Authorization** 
   spawn нового exe + `app.exit(0)`. Если нет — pending остаётся до следующего
   старта. Безопасность: если `app.getVersion() === pending.version` → уже
   обновились, чистим. Если tmpPath не существует → чистим.
-- **Внешний .bat-обновитель (v1.6.0)** — основной механизм теперь. Если 78с
-  rename не пробили — `runUpdate` в catch пишет `userData/meow-updater.bat`
-  и spawn'ит `cmd.exe /c meow-updater.bat` detached. Батник: ждёт завершения
-  процесса приложения (`tasklist /FI "PID eq ..."`, каждую секунду), потом
-  `copy /Y temp → exe` с ретраями (30 × 2с = ~минуту), `start "" exe`,
-  удаляет temp + себя. Файл в момент копирования никем не занят — антивирусу
-  нечего блокировать. Само приложение закрывается (`app.exit(0)` через 3
-  секунды после spawn — даём сообщению отобразиться). Pending update (v1.5.1)
-  остаётся как fallback если spawn батча упал. `writeUpdaterBatch()` пишет
-  UTF-8 bat с `chcp 65001`, `setlocal enabledelayedexpansion` для `!count!`,
-  пути в двойных кавычках (`q()` экранирует `"`→`""`).
+- **Внешний PowerShell-обновитель (v1.6.0 .bat → v1.8.1 PowerShell)** — основной
+  механизм. Если 78с rename не пробили — `runUpdate` в catch пишет
+  `userData/meow-updater.ps1` и spawn'ит `powershell.exe -ExecutionPolicy Bypass
+  -NoProfile -File meow-updater.ps1` detached + `windowsHide: true`. Скрипт:
+  ждёт завершения процесса приложения (`Get-Process -Id`, каждую секунду), потом
+  `Copy-Item -LiteralPath temp → exe -Force` с ретраями (30 × 2с = ~минуту),
+  `Start-Process exe`, удаляет temp. Файл в момент копирования никем не занят.
+  Само приложение закрывается (`app.exit(0)` через 3 секунды). PowerShell вместо
+  .bat (v1.8.1): cmd.exe `copy` + `chcp 65001` ненадёжно работает с кириллицей
+  в путях (userData содержит «мяу»), PowerShell handle'ит UTF-8 нативно через
+  `-LiteralPath`. Скрипт пишется как UTF-8 with BOM (для PS 5.1). Pending update
+  (v1.5.1) остаётся как fallback если spawn упал.
 - Во время ретраев в окно `updater` пушится `update:progress` с
   `{stage:'install', retry:{attempt, max}}` — пользователь видит «попытка N из M».
 - Инцидент 2026-11-04: на v1.3.2/v1.4.0 ретраев было всего 6 по 250ms (3.75с) —
@@ -344,6 +345,10 @@ basic-auth. `<img src>` из рендерера **не шлёт Authorization** 
 - Инцидент 2026-11-05 (2): на v1.5.1 pending update не помогал — антивирус
   перепроверял exe на старте приложения и опять блокировал rename. Батчик
   надёжнее: копирует когда приложения уже НЕТ в памяти.
+- Инцидент 2026-11-05 (3): на v1.6.0 .bat-обновитель появлялся в окне cmd, но
+  копирование не происходило — cmd.exe `copy` с `chcp 65001` не хавает кириллицу
+  в путях (`мяу` в userData). Заменили на PowerShell (v1.8.1) — `Copy-Item
+  -LiteralPath` handle'ит UTF-8 нативно + `windowsHide: true` прячет окно.
 
 ### Portable-сборка работает из %TEMP% (главная ловушка)
 Portable exe electron-builder самораспаковывается при каждом запуске и

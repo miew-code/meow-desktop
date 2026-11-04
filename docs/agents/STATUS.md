@@ -21,6 +21,15 @@
 
 ## Последние изменения
 
+- 2026-11-05: **v1.8.1 — .bat-обновитель → PowerShell**. На v1.6.0 .bat появлялся
+  в окне cmd, но копирование не происходило — cmd.exe `copy` с `chcp 65001` не
+  хавает кириллицу в путях (userData = `...\AppData\Roaming\мяу\...`). Замена:
+  `writeUpdaterBatch` → `writeUpdaterPowerShell`. Скрипт `.ps1` в userData:
+  `Get-Process -Id` (ждёт выхода приложения), `Copy-Item -LiteralPath -Force`
+  (30 ретраев × 2с), `Start-Process` (перезапуск). Spawn: `powershell.exe
+  -ExecutionPolicy Bypass -NoProfile -File meow-updater.ps1` + `windowsHide: true`
+  (окно не появляется). Скрипт пишется как UTF-8 with BOM (для PS 5.1). AGENTS.md:
+  грабли «rename-блокировки» актуализированы + инцидент 2026-11-05 (3).
 - 2026-11-05: **v1.8.0 — кнопка обновления в виджет + шрифт Comfortaa**.
   1) Кнопка `↻` в правом верхнем углу виджета (`.refresh-btn`, 22×22px,
   полупрозрачный белый круг). При клике шлёт IPC `widget:refresh` → main зовёт

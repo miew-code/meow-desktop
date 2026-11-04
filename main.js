@@ -419,48 +419,60 @@ async function checkForUpdates({ silent = false } = {}) {
   if (choice.response === 0) runUpdate(info)
 }
 
-// ─── Внешний .bat-обновитель ───
+// ─── Внешний PowerShell-обновитель ───
 // Если rename running exe не выходит даже после 78с ретраев (антивирус держит
-// файл) — пишем .bat в userData, spawn cmd.exe /c .bat detached, exit app.
-// Батник: ждёт пока процесс приложения завершится (tasklist по PID), потом
-// копирует temp → exe с ретраями (30 × 2с = ~минуту), стартует новый exe,
-// удаляет temp и себя. Файл в момент копирования никем не занят — антивирусу
-// нечего блокировать.
-function writeUpdaterBatch(tmpPath, exePath, logPath) {
-  const batPath = path.join(app.getPath('userData'), 'meow-updater.bat')
+// файл) — пишем .ps1 в userData, spawn powershell.exe -File .ps1 detached,
+// exit app. PowerShell: ждёт пока процесс приложения завершится (Get-Process
+// -Id), потом Copy-Item temp → exe с ретраями (30 × 2с = ~минуту), стартует
+// новый exe, удаляет temp. Файл в момент копирования никем не занят.
+//
+// PowerShell вместо .bat (v1.8.1): cmd.exe copy + chcp 65001 ненадёжно работает
+// с кириллицей в путях (userData содержит «мяу»), PowerShell handle'ит UTF-8
+// нативно через -LiteralPath. Плюс windowsHide:true — окно не появляется.
+function writeUpdaterPowerShell(tmpPath, exePath, logPath) {
+  const psPath = path.join(app.getPath('userData'), 'meow-updater.ps1')
   const pid = process.pid
-  // Экранирование путей для batch: двойные кавычки внутри ""→"""
-  const q = (p) => '"' + p.replace(/"/g, '""') + '"'
-  const batch = `@echo off
-setlocal enabledelayedexpansion
-chcp 65001 >nul
-timeout /t 2 /nobreak >nul
-:wait
-tasklist /FI "PID eq ${pid}" 2>nul | find "${pid}" >nul
-if not errorlevel 1 (
-  timeout /t 1 /nobreak >nul
-  goto wait
-)
-set count=0
-:retry_copy
-copy /Y ${q(tmpPath)} ${q(exePath)} >nul
-if not errorlevel 1 goto success
-set /a count+=1
-if !count! geq 30 goto fail
-timeout /t 2 /nobreak >nul
-goto retry_copy
-:success
-del ${q(tmpPath)} >nul 2>nul
-start "" ${q(exePath)}
-del "%~f0"
-exit /b 0
-:fail
-echo update failed at %date% %time% >> ${q(logPath)}
-del "%~f0"
-exit /b 1
+  // Одинарные кавычки для PowerShell literal strings, внутренние ' → ''
+  const q = (s) => "'" + s.replace(/'/g, "''") + "'"
+  const script = `# meow-updater — ждет выхода приложения, копирует temp -> exe, перезапускает
+$ErrorActionPreference = 'Stop'
+$pid_to_wait = ${pid}
+$tmpPath = ${q(tmpPath)}
+$exePath = ${q(exePath)}
+$logPath = ${q(logPath)}
+
+Start-Sleep -Seconds 2
+
+# Ждём пока приложение выйдет
+while (Get-Process -Id $pid_to_wait -ErrorAction SilentlyContinue) {
+  Start-Sleep -Seconds 1
+}
+
+# Retry copy (30 x 2с = ~минуту максимум)
+$retries = 0
+$copied = $false
+while ($retries -lt 30 -and -not $copied) {
+  try {
+    Copy-Item -LiteralPath $tmpPath -Destination $exePath -Force
+    $copied = $true
+  } catch {
+    $retries++
+    Start-Sleep -Seconds 2
+  }
+}
+
+if (-not $copied) {
+  "update failed at $(Get-Date)" | Out-File -FilePath $logPath -Append -Encoding UTF8
+  exit 1
+}
+
+# Чистим temp, стартуем новый exe
+Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
+Start-Process -FilePath $exePath
 `
-  fs.writeFileSync(batPath, batch, 'utf8')
-  return batPath
+  // BOM для PowerShell 5.1 — иначе может интерпретировать как ANSI
+  fs.writeFileSync(psPath, '\ufeff' + script, 'utf8')
+  return psPath
 }
 
 // Скачивает exe с прогресс-баром и подменяет запущенный файл.
@@ -578,12 +590,16 @@ async function runUpdate(info) {
       try {
         const exePath = getUserExePath()
         const logPath = path.join(app.getPath('userData'), 'updater.log')
-        const batPath = writeUpdaterBatch(tmpPath, exePath, logPath)
+        const psPath = writeUpdaterPowerShell(tmpPath, exePath, logPath)
         const { spawn } = require('child_process')
-        spawn('cmd.exe', ['/c', batPath], {
+        spawn('powershell.exe', [
+          '-ExecutionPolicy', 'Bypass',
+          '-NoProfile',
+          '-File', psPath,
+        ], {
           detached: true,
           stdio: 'ignore',
-          windowsVerbatimArguments: true,
+          windowsHide: true,
         }).unref()
         if (updaterWindow && !updaterWindow.isDestroyed()) {
           updaterWindow.webContents.send('update:error',
@@ -592,14 +608,14 @@ async function runUpdate(info) {
           )
         }
         // Даём 3 секунды чтобы сообщение отобразилось, потом выходим —
-        // батник подхватит.
+        // PowerShell-скрипт подхватит.
         setTimeout(() => {
           isQuiting = true
           app.exit(0)
         }, 3000)
         return
       } catch (spawnErr) {
-        console.error('[updater] batch spawn failed:', spawnErr)
+        console.error('[updater] powershell spawn failed:', spawnErr)
         // Fallback к pending update
       }
 
