@@ -520,7 +520,70 @@
     renderTask(task)
   }
 
-  if (TASK_ID) {
+  if (!window.electronAPI) {
+    // Dev-режим: виджет открыт в обычном браузере (без Electron).
+    // Подставляем mock-таск, чтобы можно было видеть раскладку без запуска
+    // приложения. Выбрать сценарий — через ?task= в URL:
+    //   widget/index.html?task=short
+    //   widget/index.html?task=long
+    //   widget/index.html?task=empty
+    //   widget/index.html?task=paused
+    //   widget/index.html?task=nodue
+    //   widget/index.html             (по умолчанию = default)
+    const DEV_TASKS = {
+      default: {
+        id: 'dev', status: 'todo',
+        title: 'Помыть посуду и протереть стол на кухне',
+        description: 'Не забыть про плиту и раковину, вынести мусор вечером',
+        tag: 'кухня', assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'urgent',
+        dueAt: new Date(Date.now() + 1000 * 60 * 30).toISOString(),
+        remindPaused: false,
+      },
+      short: {
+        id: 'dev', status: 'todo',
+        title: 'Корм коту', description: '',
+        tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+        category: 'household', priority: 'normal',
+        dueAt: new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(),
+        remindPaused: false,
+      },
+      long: {
+        id: 'dev', status: 'todo',
+        title: 'Помыть посуду и протереть стол на кухне, потом пропылесосить в комнате и проверить почту',
+        description: 'Не забыть про плиту и раковину, вынести мусор вечером, покормить кота, полить цветы',
+        tag: 'генеральнаяуборкавесьдом', assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'urgent',
+        dueAt: new Date(Date.now() + 1000 * 60 * 5).toISOString(),
+        remindPaused: false,
+      },
+      empty: {
+        id: 'dev', status: 'todo',
+        title: '', description: '', tag: '',
+        assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: false,
+      },
+      paused: {
+        id: 'dev', status: 'todo',
+        title: 'Купить корм', description: 'В магазине у дома',
+        tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: true,
+      },
+      nodue: {
+        id: 'dev', status: 'todo',
+        title: 'Разобрать шкаф', description: '',
+        tag: 'дом', assignedTo: 'both', createdBy: 'kitty',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: false,
+      },
+    }
+    const devKey = new URLSearchParams(location.search).get('task') || 'default'
+    const devTask = DEV_TASKS[devKey] || DEV_TASKS.default
+    console.log('[dev] mock task:', devKey, devTask)
+    handleTask(devTask)
+  } else if (TASK_ID) {
     window.electronAPI?.requestTask(TASK_ID).then(handleTask).catch(() => {})
     window.electronAPI?.onTaskUpdate(handleTask)
   }
