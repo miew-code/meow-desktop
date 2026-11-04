@@ -466,7 +466,7 @@ async function runUpdate(info) {
     if (!r.ok) throw new Error('сервер ответил HTTP ' + r.status)
     const total = Number(r.headers.get('content-length')) || 0
 
-    tmpPath = path.join(app.getPath('temp'), 'meow-' + info.exe)
+    tmpPath = path.join(app.getPath('userData'), 'meow-update.exe')
     const out = fs.createWriteStream(tmpPath)
     let received = 0
     const { Readable } = require('stream')
@@ -523,8 +523,29 @@ async function runUpdate(info) {
       app.exit(0)
     }, 900)
   } catch (e) {
-    if (tmpPath) { try { fs.unlinkSync(tmpPath) } catch {} }
     console.error('[updater]', e)
+    const isLockErr = e && (e.code === 'EBUSY' || e.code === 'EPERM')
+
+    if (isLockErr && tmpPath) {
+      // Rename не вышел — антивирус держит файл. Сохраняем отложенное обновление:
+      // при следующем старте приложения (когда антивирус уже не сканирует) применим.
+      try {
+        savePendingUpdate(tmpPath, info)
+        if (updaterWindow && !updaterWindow.isDestroyed()) {
+          updaterWindow.webContents.send('update:error',
+            'не получилось сразу — файл занят антивирусом. ' +
+            'Обновление отложено: закрой приложение (трей → Выход) и запусти заново — ' +
+            'я применю обновление при старте'
+          )
+        }
+        return // tmpPath не удаляем — нужен для отложенного обновления
+      } catch (saveErr) {
+        console.error('[updater] failed to save pending update:', saveErr)
+        // fall through к обычной очистке
+      }
+    }
+
+    if (tmpPath) { try { fs.unlinkSync(tmpPath) } catch {} }
     if (updaterWindow && !updaterWindow.isDestroyed()) {
       updaterWindow.webContents.send('update:error', String((e && e.message) || e))
     }
@@ -535,6 +556,106 @@ ipcMain.on('update:cancel', () => {
   updateAbort?.abort()
   if (updaterWindow) updaterWindow.close()
 })
+
+// ─── Отложенное обновление ───
+// Если rename exe не вышел из-за антивируса — сохраняем инфо о скачанном temp-файле
+// в userData/pending-update.json. При следующем старте приложения пробуем применить:
+// на старте файлы обычно не залочены (антивирус уже отсканировал ранее), и rename
+// проходит без проблем. Если и на старте не вышло — оставляем pending до следующего
+// раза (пользователь может перезагрузить комп).
+
+const PENDING_UPDATE_FILE = 'pending-update.json'
+
+function getPendingUpdatePath() {
+  return path.join(app.getPath('userData'), PENDING_UPDATE_FILE)
+}
+
+function savePendingUpdate(tmpPath, info) {
+  const data = {
+    tmpPath,
+    version: String(info.version || '?'),
+    exe: info.exe,
+    fromVersion: app.getVersion(),
+    savedAt: new Date().toISOString(),
+  }
+  fs.writeFileSync(getPendingUpdatePath(), JSON.stringify(data, null, 2))
+}
+
+function readPendingUpdate() {
+  try {
+    return JSON.parse(fs.readFileSync(getPendingUpdatePath(), 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
+function clearPendingUpdate() {
+  try { fs.unlinkSync(getPendingUpdatePath()) } catch {}
+}
+
+// При старте: если есть отложенное обновление — пробуем применить.
+// Возвращает true если применилось (и приложение сейчас перезапустится с новым exe).
+async function applyPendingUpdate() {
+  if (!app.isPackaged) return false // в dev не делаем
+  const pending = readPendingUpdate()
+  if (!pending) return false
+
+  // Уже на целевой версии — pending применён как-то иначе, чистим
+  if (pending.version && app.getVersion() === pending.version) {
+    clearPendingUpdate()
+    if (pending.tmpPath) { try { fs.unlinkSync(pending.tmpPath) } catch {} }
+    return false
+  }
+
+  if (!pending.tmpPath || !fs.existsSync(pending.tmpPath)) {
+    clearPendingUpdate()
+    return false
+  }
+
+  const exePath = getUserExePath()
+  const oldPath = exePath + '.old'
+  try { fs.unlinkSync(oldPath) } catch {}
+
+  console.log('[updater] applying pending update to', pending.version)
+  try {
+    // Короткие ретраи — на старте файлы обычно свободны (антивирус уже отсканировал).
+    const delays = [500, 1000, 2000, 4000]
+    let lastErr = null
+    for (let i = 0; i <= delays.length; i++) {
+      try {
+        fs.renameSync(exePath, oldPath)
+        lastErr = null
+        break
+      } catch (e) {
+        lastErr = e
+        const code = String((e && e.code) || '')
+        if (code !== 'EBUSY' && code !== 'EPERM') break // не временная ошибка
+        if (i < delays.length) await new Promise((res) => setTimeout(res, delays[i]))
+      }
+    }
+    if (lastErr) throw lastErr
+
+    try {
+      fs.renameSync(pending.tmpPath, exePath)
+    } catch {
+      fs.copyFileSync(pending.tmpPath, exePath)
+    }
+
+    clearPendingUpdate()
+    try { fs.unlinkSync(pending.tmpPath) } catch {}
+
+    // Перезапуск с новым exe
+    const { spawn } = require('child_process')
+    spawn(exePath, [], { detached: true, stdio: 'ignore' }).unref()
+    isQuiting = true
+    app.exit(0)
+    return true
+  } catch (e) {
+    console.error('[updater] pending update failed, will retry next launch:', e)
+    // Не удаляем pending — попробуем на следующем старте
+    return false
+  }
+}
 
 // rename с ретраями: EBUSY/EPERM от Windows — почти всегда временное
 // чужая блокировка (антивирус, индексатор, «умная» лента Explorer).
@@ -817,6 +938,10 @@ async function startApp() {
 }
 
 app.whenReady().then(async () => {
+  // Сначала пробуем применить отложенное обновление (если прошлый rename не вышел
+  // из-за антивируса — файл сохранён в userData/meow-update.exe, инфо в pending-update.json)
+  if (await applyPendingUpdate()) return // выходим, запущен новый exe
+
   loadStoredCreds()
   if (getAuth()) {
     await startApp()
