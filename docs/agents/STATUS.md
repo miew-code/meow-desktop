@@ -21,6 +21,19 @@
 
 ## Последние изменения
 
+- 2026-11-05: **v1.6.0 — внешний .bat-обновитель (основной механизм)**.
+  На v1.5.1 pending update (apply at startup) не помогал — антивирус
+  перепроверял exe на старте и опять блокировал rename. Теперь: если 78с
+  rename не пробили — `runUpdate` в catch пишет `userData/meow-updater.bat`
+  и spawn'ит `cmd.exe /c meow-updater.bat` detached. Батник: ждёт завершения
+  процесса приложения (`tasklist /FI "PID eq ..."`, каждую секунду), потом
+  `copy /Y temp → exe` с ретраями (30 × 2с = ~минуту), `start "" exe`,
+  удаляет temp + себя. Файл в момент копирования никем не занят — антивирусу
+  нечего блокировать. Само приложение закрывается (`app.exit(0)` через 3с
+  после spawn). `writeUpdaterBatch()` пишет UTF-8 bat с `chcp 65001`,
+  `setlocal enabledelayedexpansion`, пути в двойных кавычках. Pending update
+  (v1.5.1) остаётся как fallback если spawn батча упал. Грабли «rename-блокировки»
+  в AGENTS.md дополнены.
 - 2026-11-05: **v1.5.2 — правки позиционирования текста виджета + убран JS-стикер**.
   1) `.main-task` плашка: `right: 14%` → `max-width: 62%` — подложка теперь по
   длине текста, не до правого края. 2) `.header-row`: `justify-content:

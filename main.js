@@ -419,6 +419,50 @@ async function checkForUpdates({ silent = false } = {}) {
   if (choice.response === 0) runUpdate(info)
 }
 
+// ─── Внешний .bat-обновитель ───
+// Если rename running exe не выходит даже после 78с ретраев (антивирус держит
+// файл) — пишем .bat в userData, spawn cmd.exe /c .bat detached, exit app.
+// Батник: ждёт пока процесс приложения завершится (tasklist по PID), потом
+// копирует temp → exe с ретраями (30 × 2с = ~минуту), стартует новый exe,
+// удаляет temp и себя. Файл в момент копирования никем не занят — антивирусу
+// нечего блокировать.
+function writeUpdaterBatch(tmpPath, exePath, logPath) {
+  const batPath = path.join(app.getPath('userData'), 'meow-updater.bat')
+  const pid = process.pid
+  // Экранирование путей для batch: двойные кавычки внутри ""→"""
+  const q = (p) => '"' + p.replace(/"/g, '""') + '"'
+  const batch = `@echo off
+setlocal enabledelayedexpansion
+chcp 65001 >nul
+timeout /t 2 /nobreak >nul
+:wait
+tasklist /FI "PID eq ${pid}" 2>nul | find "${pid}" >nul
+if not errorlevel 1 (
+  timeout /t 1 /nobreak >nul
+  goto wait
+)
+set count=0
+:retry_copy
+copy /Y ${q(tmpPath)} ${q(exePath)} >nul
+if not errorlevel 1 goto success
+set /a count+=1
+if !count! geq 30 goto fail
+timeout /t 2 /nobreak >nul
+goto retry_copy
+:success
+del ${q(tmpPath)} >nul 2>nul
+start "" ${q(exePath)}
+del "%~f0"
+exit /b 0
+:fail
+echo update failed at %date% %time% >> ${q(logPath)}
+del "%~f0"
+exit /b 1
+`
+  fs.writeFileSync(batPath, batch, 'utf8')
+  return batPath
+}
+
 // Скачивает exe с прогресс-баром и подменяет запущенный файл.
 async function runUpdate(info) {
   updateAbort = new AbortController()
@@ -527,21 +571,50 @@ async function runUpdate(info) {
     const isLockErr = e && (e.code === 'EBUSY' || e.code === 'EPERM')
 
     if (isLockErr && tmpPath) {
-      // Rename не вышел — антивирус держит файл. Сохраняем отложенное обновление:
-      // при следующем старте приложения (когда антивирус уже не сканирует) применим.
+      // Rename не вышел — антивирус держит файл даже после 78с ретраев.
+      // Запускаем внешний .bat-обновитель: он подождёт пока приложение выйдет,
+      // потом скопирует temp → exe (с ретраями) и стартует новый exe.
+      // Файл в этот момент никто не держит — антивирусу нечего блокировать.
+      try {
+        const exePath = getUserExePath()
+        const logPath = path.join(app.getPath('userData'), 'updater.log')
+        const batPath = writeUpdaterBatch(tmpPath, exePath, logPath)
+        const { spawn } = require('child_process')
+        spawn('cmd.exe', ['/c', batPath], {
+          detached: true,
+          stdio: 'ignore',
+          windowsVerbatimArguments: true,
+        }).unref()
+        if (updaterWindow && !updaterWindow.isDestroyed()) {
+          updaterWindow.webContents.send('update:error',
+            'не получилось сразу — файл занят антивирусом. ' +
+            'Закрываю приложение, обновлюсь снаружи и перезапущусь через ~10 секунд.'
+          )
+        }
+        // Даём 3 секунды чтобы сообщение отобразилось, потом выходим —
+        // батник подхватит.
+        setTimeout(() => {
+          isQuiting = true
+          app.exit(0)
+        }, 3000)
+        return
+      } catch (spawnErr) {
+        console.error('[updater] batch spawn failed:', spawnErr)
+        // Fallback к pending update
+      }
+
+      // Fallback: pending update (применим при следующем старте)
       try {
         savePendingUpdate(tmpPath, info)
         if (updaterWindow && !updaterWindow.isDestroyed()) {
           updaterWindow.webContents.send('update:error',
             'не получилось сразу — файл занят антивирусом. ' +
-            'Обновление отложено: закрой приложение (трей → Выход) и запусти заново — ' +
-            'я применю обновление при старте'
+            'Обновление отложено: закрой приложение (трей → Выход) и запусти заново.'
           )
         }
-        return // tmpPath не удаляем — нужен для отложенного обновления
+        return
       } catch (saveErr) {
         console.error('[updater] failed to save pending update:', saveErr)
-        // fall through к обычной очистке
       }
     }
 
