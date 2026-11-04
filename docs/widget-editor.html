@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>мяу — редактор раскладки виджета v2</title>
+<title>мяу — редактор раскладки виджета v3</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -16,7 +16,6 @@
   }
   h1 { font-size: 15px; margin-bottom: 8px; color: #ff6ec7; }
 
-  /* Лайаут: сцена слева, превью в центре, панель справа */
   .layout {
     display: grid;
     grid-template-columns: 560px 560px 360px;
@@ -41,7 +40,7 @@
     letter-spacing: 0.05em;
   }
 
-  /* Сцена с перетаскиваемыми блоками */
+  /* ====== Сцена (где двигаешь блоки) ====== */
   .stage {
     width: 530px;
     height: 500px;
@@ -78,7 +77,6 @@
   .stage.show-grid .stage-grid { display: block; }
   .stage.show-grid-fine .stage-grid.fine { display: block; }
 
-  /* Запретные зоны (декор) */
   .forbidden {
     position: absolute;
     pointer-events: none;
@@ -101,7 +99,6 @@
   }
   .stage.show-forbidden .forbidden { display: block; }
 
-  /* Перетаскиваемый блок */
   .block {
     position: absolute;
     cursor: move;
@@ -162,22 +159,122 @@
   }
   .block.selected .handle-tl { display: block; }
 
-  /* Превью виджета */
-  .preview-frame-wrap {
+  /* ====== Превью (встроенный виджет, НЕ iframe) ====== */
+  .preview-stage {
     width: 530px;
     height: 500px;
-    border: 1px solid #333;
-    background: #000;
     position: relative;
+    border: 1px solid #333;
+    overflow: hidden;
+    background: #000;
   }
-  .preview-frame {
+  /* ВАЖНО: ниже идёт CSS виджета, скопированный из widget/index.html.
+     Превью = точная копия виджета, рендерится прямо в редакторе.
+     Если в widget/index.html меняется CSS — синхронизируй и тут. */
+
+  .preview-widget {
     width: 100%;
     height: 100%;
-    border: 0;
-    display: block;
+    position: relative;
+    background: url('widget-design-reference.png') center / 100% 100% no-repeat;
+    overflow: hidden;
+  }
+  .preview-content {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    padding: 0;
+  }
+  .preview-content .header-label {
+    font-family: 'Comfortaa', 'Nunito', system-ui, sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #C2185B;
+    border-bottom: 1.5px solid rgba(194,24,91,0.45);
+    padding-bottom: 1px;
+    display: inline;
+  }
+  .preview-content .tag-line {
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    color: #8B5E83;
+    text-transform: uppercase;
+    display: inline;
+    margin-left: 14px;
+  }
+  .preview-content .main-task {
+    font-family: 'Caveat', 'Comfortaa', cursive;
+    font-size: 16px;
+    font-weight: 800;
+    color: #46164b;
+    text-align: center;
+    text-transform: uppercase;
+    background: rgba(255,179,217,0.55);
+    padding: 6px 14px;
+    border-radius: 8px;
+    display: inline-block;
+    line-height: 1.25;
+    word-wrap: break-word;
+  }
+  .preview-content .subtask {
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    color: #8B5E83;
+    text-transform: uppercase;
+    margin-top: 6px;
+    word-wrap: break-word;
+  }
+  .preview-content .to-line,
+  .preview-content .from-line {
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #4A2C4D;
+    text-align: right;
+    margin-top: 4px;
+    word-wrap: break-word;
+  }
+  .preview-content .category-line {
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: 11px;
+    font-weight: 400;
+    color: #4A2C4D;
+    margin-top: 6px;
+    word-wrap: break-word;
+  }
+  .preview-content .priority-line {
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #4A2C4D;
+    margin-top: 4px;
+    word-wrap: break-word;
+  }
+  .preview-content .reminder {
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: #C2185B;
+    text-align: center;
+    word-wrap: break-word;
+  }
+  .preview-content .refresh-btn {
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.6);
+    font-size: 26px;
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    color: #8B5E83;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
   }
 
-  /* Панель управления */
+  /* ====== Панель управления ====== */
   .controls {
     display: flex;
     gap: 6px;
@@ -200,12 +297,6 @@
     color: #1a1a26;
     border-color: #ff6ec7;
     font-weight: 600;
-  }
-  .controls button.primary:hover { background: #ff8ad4; }
-  .controls button.danger {
-    background: #5a2030;
-    color: #ffaaaa;
-    border-color: #8a3050;
   }
   .controls label {
     display: flex;
@@ -247,7 +338,6 @@
     line-height: 1.5;
     resize: vertical;
   }
-
   .hint {
     font-size: 10px;
     color: #888;
@@ -280,7 +370,6 @@
   }
   .toast.show { opacity: 1; }
 
-  /* Кнопки переключения тасков */
   .task-pills {
     display: flex;
     gap: 4px;
@@ -306,31 +395,39 @@
 </style>
 </head>
 <body>
-  <h1>🌸 Редактор раскладки виджета v2 — meow-desktop (530×500)</h1>
+  <h1>🌸 Редактор раскладки виджета v3 — meow-desktop (530×500)</h1>
 
   <div class="layout">
-    <!-- Колонка 1: сцена с блоками -->
     <div class="col col-stage">
       <div class="col-label">Сцена · двигай блоки мышкой, стрелками точно, Shift+стрелка = 10px</div>
       <div class="stage" id="stage">
         <div class="stage-bg"></div>
         <div class="stage-grid"></div>
         <div class="stage-grid fine"></div>
-        <!-- Запретные зоны добавляются через JS -->
-        <!-- Блоки добавляются через JS -->
       </div>
     </div>
 
-    <!-- Колонка 2: превью виджета вживую -->
     <div class="col col-preview">
-      <div class="col-label">Превью · виджет с твоим CSS вживую</div>
+      <div class="col-label">Превью · виджет с твоим CSS вживую (обновляется автоматически)</div>
       <div class="task-pills" id="taskPills"></div>
-      <div class="preview-frame-wrap">
-        <iframe class="preview-frame" id="preview" src="../widget/index.html?task=default"></iframe>
+      <div class="preview-stage" id="previewStage">
+        <div class="preview-widget">
+          <div class="preview-content" id="previewContent">
+            <span class="header-label" id="p_headerLabel">Новая задачка!</span>
+            <span class="tag-line" id="p_tagLine">#кухня</span>
+            <div class="main-task" id="p_title">Помыть посуду и протереть стол на кухне</div>
+            <div class="subtask" id="p_description">Не забыть про плиту и раковину, вынести мусор вечером</div>
+            <div class="to-line" id="p_toLine">Кому: Кошечке</div>
+            <div class="from-line" id="p_fromLine">От: Полечки</div>
+            <div class="category-line" id="p_categoryLine">Категория: Бытовое</div>
+            <div class="priority-line" id="p_priorityLine">Приоритет: Срочная</div>
+            <div class="reminder" id="p_reminder">⏰ напомню: 04.11, 22:35</div>
+            <button class="refresh-btn" id="p_refreshBtn">↻</button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Колонка 3: панель управления -->
     <div class="col col-panel">
       <div class="col-label">Управление</div>
 
@@ -363,11 +460,10 @@
       <div class="hint">
         <b>Как пользоваться:</b>
         <br>1. Двигай блоки так, чтобы они совпали с текстом на эталоне.
-        <br>2. Смотри на <b>превью справа</b> — оно обновляется вживую.
+        <br>2. Смотри на <b>превью в центре</b> — оно обновляется вживую.
         <br>3. Переключай mock-таски (над превью), чтобы проверить разные сценарии.
         <br>4. Когда готова — нажми <code>Копировать CSS</code>.
         <br>5. Вставь в <code>widget/index.html</code> (замени правила для нужных классов).
-        <br>6. Проверь: <code>node scripts/check-widget-layout.js</code>.
         <br><br>
         <b>Горячие клавиши:</b>
         <br>· <code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> — undo/redo
@@ -411,15 +507,56 @@
   ]
 
   // ====== Mock-таски для превью ======
-  const TASKS = [
-    { key: 'default', label: 'Дефолт' },
-    { key: 'short',   label: 'Короткая' },
-    { key: 'long',    label: 'Длинная' },
-    { key: 'empty',   label: 'Пустая' },
-    { key: 'paused',  label: 'Пауза' },
-    { key: 'nodue',   label: 'Без дедлайна' },
-  ]
+  const TASKS = {
+    default: {
+      title: 'Помыть посуду и протереть стол на кухне',
+      description: 'Не забыть про плиту и раковину, вынести мусор вечером',
+      tag: 'кухня',
+      assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'urgent',
+      dueAt: new Date(Date.now() + 1000 * 60 * 30).toISOString(),
+      remindPaused: false,
+    },
+    short: {
+      title: 'Корм коту', description: '',
+      tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(),
+      remindPaused: false,
+    },
+    long: {
+      title: 'Помыть посуду и протереть стол на кухне, потом пропылесосить в комнате и проверить почту',
+      description: 'Не забыть про плиту и раковину, вынести мусор вечером, покормить кота, полить цветы',
+      tag: 'генеральнаяуборкавесьдом', assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'urgent',
+      dueAt: new Date(Date.now() + 1000 * 60 * 5).toISOString(),
+      remindPaused: false,
+    },
+    empty: {
+      title: '', description: '', tag: '',
+      assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'normal',
+      dueAt: null, remindPaused: false,
+    },
+    paused: {
+      title: 'Купить корм', description: 'В магазине у дома',
+      tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: null, remindPaused: true,
+    },
+    nodue: {
+      title: 'Разобрать шкаф', description: '',
+      tag: 'дом', assignedTo: 'both', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: null, remindPaused: false,
+    },
+  }
   let currentTask = 'default'
+
+  const USER_LABELS = { kitty: 'Кошечке', polechka: 'Полечке', both: 'Общей' }
+  const USER_NAMES_FROM = { kitty: 'Кошечки', polechka: 'Полечки', both: '' }
+  const CATEGORY_LABELS = { household: 'Бытовое', wishlist: 'Вишлист' }
+  const PRIORITY_LABELS = { normal: 'Обычная', urgent: 'Срочная' }
 
   // ====== Стили блоков в сцене (чтобы выглядели похоже на виджет) ======
   const STYLES = {
@@ -435,7 +572,6 @@
     refreshBtn:  { color: '#8B5E83', fontWeight: 400, fontSize: '22px', background: 'rgba(255,255,255,0.6)', borderRadius: '50%', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   }
 
-  // ====== Состояние ======
   let blocks = BLOCKS_INIT.map(b => ({ ...b }))
   let selected = null
   let history = []
@@ -446,9 +582,8 @@
   const cssOut = document.getElementById('cssOut')
   const selInfo = document.getElementById('selInfo')
   const toast = document.getElementById('toast')
-  const preview = document.getElementById('preview')
+  const previewContent = document.getElementById('previewContent')
 
-  // ====== Запретные зоны ======
   function renderForbidden() {
     stage.querySelectorAll('.forbidden').forEach(el => el.remove())
     for (const f of FORBIDDEN) {
@@ -463,7 +598,6 @@
     }
   }
 
-  // ====== Блоки ======
   function renderBlocks() {
     stage.querySelectorAll('.block').forEach(el => el.remove())
     for (const b of blocks) {
@@ -538,13 +672,12 @@
         el.style.height = block.h + 'px'
         updateCss()
         updateSelInfo()
+        updatePreview()
       }
       function onUp() {
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
-        if (mode === 'move' || mode === 'resize-br' || mode === 'resize-tl') {
-          pushHistory()
-        }
+        if (mode) pushHistory()
         mode = null
       }
       document.addEventListener('mousemove', onMove)
@@ -569,12 +702,10 @@
       `top: ${selected.y}px · left: ${selected.x}px · width: ${selected.w}px · height: ${selected.h}px`
   }
 
-  // ====== История (undo/redo) ======
   function snapshot() {
     return blocks.map(b => ({ ...b }))
   }
   function pushHistory() {
-    // Обрезаем future
     history = history.slice(0, historyIdx + 1)
     history.push(snapshot())
     if (history.length > HISTORY_MAX) history.shift()
@@ -597,7 +728,6 @@
     showToast('↷ Redo')
   }
 
-  // ====== CSS-вывод ======
   function updateCss() {
     const lines = []
     lines.push('/* === Сгенерировано в редакторе раскладки виджета ===')
@@ -618,39 +748,50 @@
     cssOut.value = lines.join('\n')
   }
 
-  // ====== Превью виджета вживую ======
+  // ====== Превью: инжектим position:absolute CSS прямо в div превью ======
   function updatePreview() {
-    // Инжектим CSS в iframe превью
-    try {
-      const doc = preview.contentDocument
-      if (!doc) return
-      // Удаляем старый инжект
-      const old = doc.getElementById('editor-injected')
-      if (old) old.remove()
-      // Создаём <style> с нашими правилами
-      const style = doc.createElement('style')
-      style.id = 'editor-injected'
-      const rules = []
-      for (const b of blocks) {
-        rules.push(`.${b.cls} {
-          position: absolute !important;
-          top: ${b.y}px !important;
-          left: ${b.x}px !important;
-          width: ${b.w}px !important;
-          ${b.id === 'refreshBtn' ? `height: ${b.h}px !important;` : ''}
-        }`)
+    // Снимаем старые inline-стили (top/left/width/height)
+    for (const b of blocks) {
+      const el = document.getElementById('p_' + b.id)
+      if (!el) continue
+      el.style.position = 'absolute'
+      el.style.top = b.y + 'px'
+      el.style.left = b.x + 'px'
+      el.style.width = b.w + 'px'
+      if (b.id === 'refreshBtn') {
+        el.style.height = b.h + 'px'
+      } else {
+        el.style.height = 'auto'
       }
-      // Также убираем sticker-exclusion (он мешает при position:absolute)
-      rules.push(`.sticker-exclusion { display: none !important; }`)
-      rules.push(`.content { padding: 0 !important; }`)
-      style.textContent = rules.join('\n')
-      doc.head.appendChild(style)
-    } catch (e) {
-      // iframe ещё не загружен — игнорируем
     }
   }
 
-  // ====== Toast ======
+  // ====== Mock-таск в превью ======
+  function applyTaskToPreview(key) {
+    const t = TASKS[key]
+    if (!t) return
+    document.getElementById('p_tagLine').textContent = t.tag ? '#' + t.tag : ''
+    document.getElementById('p_tagLine').style.display = t.tag ? 'inline' : 'none'
+    document.getElementById('p_title').textContent = t.title || ''
+    document.getElementById('p_description').textContent = t.description || ''
+    document.getElementById('p_description').style.display = t.description ? 'block' : 'none'
+    document.getElementById('p_toLine').textContent = t.assignedTo ? 'Кому: ' + USER_LABELS[t.assignedTo] : ''
+    document.getElementById('p_toLine').style.display = t.assignedTo ? 'block' : 'none'
+    document.getElementById('p_fromLine').textContent = t.createdBy ? 'От: ' + USER_NAMES_FROM[t.createdBy] : ''
+    document.getElementById('p_fromLine').style.display = t.createdBy ? 'block' : 'none'
+    document.getElementById('p_categoryLine').textContent = t.category ? 'Категория: ' + CATEGORY_LABELS[t.category] : ''
+    document.getElementById('p_categoryLine').style.display = t.category ? 'block' : 'none'
+    document.getElementById('p_priorityLine').textContent = t.priority ? 'Приоритет: ' + PRIORITY_LABELS[t.priority] : ''
+    document.getElementById('p_priorityLine').style.display = t.priority ? 'block' : 'none'
+    let rem = 'Напомню через 5 минут!'
+    if (t.remindPaused) rem = '🔕 напоминания на паузе'
+    else if (t.dueAt) {
+      const d = new Date(t.dueAt)
+      rem = '⏰ напомню: ' + d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    }
+    document.getElementById('p_reminder').textContent = rem
+  }
+
   function showToast(msg) {
     toast.textContent = msg
     toast.classList.add('show')
@@ -713,32 +854,28 @@
   }
 
   document.getElementById('btnShot').onclick = async () => {
-    // Используем canvas: рисуем фон-эталон + блоки
     const canvas = document.createElement('canvas')
     canvas.width = 530 * 2
     canvas.height = 500 * 2
     const ctx = canvas.getContext('2d')
     ctx.scale(2, 2)
-    // Загружаем эталон
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => {
       ctx.drawImage(img, 0, 0, 530, 500)
-      // Рисуем блоки
       ctx.lineWidth = 1.5
       for (const b of blocks) {
         ctx.strokeStyle = '#ff6ec7'
         ctx.fillStyle = 'rgba(255, 110, 199, 0.18)'
         ctx.fillRect(b.x, b.y, b.w, b.h)
         ctx.strokeRect(b.x, b.y, b.w, b.h)
-        // Подпись
         ctx.fillStyle = 'rgba(0,0,0,0.85)'
-        ctx.fillRect(b.x, b.y - 12, ctx.measureText(b.label).width + 8, 12)
-        ctx.fillStyle = '#ff6ec7'
         ctx.font = '9px sans-serif'
+        const labelW = ctx.measureText(b.label).width + 8
+        ctx.fillRect(b.x, b.y - 12, labelW, 12)
+        ctx.fillStyle = '#ff6ec7'
         ctx.fillText(b.label, b.x + 2, b.y - 3)
       }
-      // Скачиваем
       canvas.toBlob((blob) => {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -752,7 +889,6 @@
     img.src = 'widget-design-reference.png'
   }
 
-  // ====== Чекбоксы ======
   document.getElementById('cbGrid').onchange = (e) => {
     stage.classList.toggle('show-grid', e.target.checked)
   }
@@ -762,10 +898,8 @@
   document.getElementById('cbForbidden').onchange = (e) => {
     stage.classList.toggle('show-forbidden', e.target.checked)
   }
-  // Стартовые состояния
   stage.classList.add('show-grid')
 
-  // ====== Клик вне блока — снять выделение ======
   stage.addEventListener('mousedown', (e) => {
     if (e.target === stage || e.target.classList.contains('stage-bg') ||
         e.target.classList.contains('stage-grid') || e.target.classList.contains('forbidden')) {
@@ -775,9 +909,7 @@
     }
   })
 
-  // ====== Стрелки и горячие клавиши ======
   document.addEventListener('keydown', (e) => {
-    // Ctrl+Z / Ctrl+Shift+Z
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault()
       if (e.shiftKey) redo(); else undo()
@@ -791,12 +923,8 @@
     if (e.key === 'ArrowUp')    { selected.y = Math.max(0, selected.y - step); moved = true }
     if (e.key === 'ArrowDown')  { selected.y = Math.min(500 - selected.h, selected.y + step); moved = true }
     if (e.key === 'Delete') {
-      // Вернуть на стартовую позицию
       const orig = BLOCKS_INIT.find(b => b.id === selected.id)
-      if (orig) {
-        Object.assign(selected, orig)
-        moved = true
-      }
+      if (orig) { Object.assign(selected, orig); moved = true }
     }
     if (e.key === 'Escape') {
       selected = null
@@ -817,18 +945,20 @@
 
   // ====== Pills переключения тасков ======
   const pillsContainer = document.getElementById('taskPills')
-  for (const t of TASKS) {
+  for (const key of Object.keys(TASKS)) {
     const btn = document.createElement('button')
-    btn.textContent = t.label
-    btn.dataset.key = t.key
-    if (t.key === currentTask) btn.classList.add('active')
+    btn.textContent = key === 'default' ? 'Дефолт' :
+                      key === 'short' ? 'Короткая' :
+                      key === 'long' ? 'Длинная' :
+                      key === 'empty' ? 'Пустая' :
+                      key === 'paused' ? 'Пауза' : 'Без дедлайна'
+    btn.dataset.key = key
+    if (key === currentTask) btn.classList.add('active')
     btn.onclick = () => {
-      currentTask = t.key
+      currentTask = key
       pillsContainer.querySelectorAll('button').forEach(b => b.classList.remove('active'))
       btn.classList.add('active')
-      preview.src = '../widget/index.html?task=' + t.key
-      // После загрузки iframe — переинжектим CSS
-      preview.onload = () => updatePreview()
+      applyTaskToPreview(key)
     }
     pillsContainer.appendChild(btn)
   }
@@ -836,9 +966,8 @@
   // ====== Инициализация ======
   renderForbidden()
   renderBlocks()
+  applyTaskToPreview('default')
   pushHistory()
-  // Подождём загрузки iframe превью, потом инжектим CSS
-  preview.onload = () => updatePreview()
 </script>
 </body>
 </html>
