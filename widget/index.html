@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Nunito:wght@400;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Nunito:wght@400;600;700;800&display=swap');
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -27,7 +27,7 @@
     flex-direction: column;
   }
 
-  /* Линии блокнота */
+  /* Линии блокнота (фолбэк без скина) */
   .widget::before {
     content: '';
     position: absolute;
@@ -41,7 +41,7 @@
     pointer-events: none;
   }
 
-  /* Левая красная линия (как в тетради) */
+  /* Левая красная линия тетради (фолбэк) */
   .widget::after {
     content: '';
     position: absolute;
@@ -52,7 +52,7 @@
     pointer-events: none;
   }
 
-  /* Дырки от блокнота */
+  /* Дырки от блокнота (фолбэк) */
   .holes {
     position: absolute;
     left: 12px;
@@ -72,7 +72,7 @@
     box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
   }
 
-  /* Декор: кнопка сверху */
+  /* Декор (фолбэк): кнопка сверху */
   .pin {
     position: absolute;
     top: 8px;
@@ -86,7 +86,7 @@
     z-index: 10;
   }
 
-  /* Декор: скрепка справа сверху */
+  /* Декор (фолбэк): скрепка */
   .clip {
     position: absolute;
     top: 4px;
@@ -110,7 +110,7 @@
     border-radius: 0 4px 4px 0;
   }
 
-  /* Пиксельные сердечки */
+  /* Пиксельные сердечки (фолбэк) */
   .hearts {
     position: absolute;
     top: 12px;
@@ -124,7 +124,7 @@
     opacity: 0.7;
   }
 
-  /* Васи-лента снизу */
+  /* Васи-лента (фолбэк) */
   .washi-tape {
     position: absolute;
     bottom: -8px;
@@ -157,108 +157,7 @@
     z-index: 10;
   }
 
-  /* Контент */
-  .content {
-    flex: 1;
-    padding: 48px 24px 36px 60px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    position: relative;
-    z-index: 5;
-  }
-
-  .tag-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-family: 'Caveat', cursive;
-    font-size: 22px;
-    color: #C48FB0;
-    font-weight: 600;
-  }
-
-  .title {
-    font-family: 'Caveat', cursive;
-    font-size: 28px;
-    color: #4A2C4D;
-    font-weight: 700;
-    line-height: 1.3;
-    word-wrap: break-word;
-  }
-
-  .urgent-badge {
-    display: inline-block;
-    background: #FF6B6B;
-    color: white;
-    font-family: 'Nunito', sans-serif;
-    font-size: 11px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 8px;
-    vertical-align: middle;
-    margin-left: 6px;
-  }
-
-  .description {
-    font-family: 'Caveat', cursive;
-    font-size: 20px;
-    color: #8B5E83;
-    line-height: 1.5;
-    word-wrap: break-word;
-    white-space: pre-wrap;
-  }
-
-  .divider {
-    width: 60%;
-    height: 1px;
-    background: repeating-linear-gradient(
-      90deg,
-      rgba(200, 182, 226, 0.4) 0px,
-      rgba(200, 182, 226, 0.4) 4px,
-      transparent 4px,
-      transparent 8px
-    );
-    margin: 4px 0;
-  }
-
-  .footer {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: auto;
-  }
-
-  .assigned-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    object-fit: contain;
-    background: rgba(255,255,255,0.6);
-    padding: 2px;
-  }
-
-  .assigned-label {
-    font-family: 'Nunito', sans-serif;
-    font-size: 13px;
-    color: #8B5E83;
-    font-weight: 600;
-  }
-
-  .from-label {
-    font-family: 'Nunito', sans-serif;
-    font-size: 11px;
-    color: #B89AB0;
-  }
-
-  .reminder {
-    font-family: 'Caveat', cursive;
-    font-size: 16px;
-    color: #D48AB0;
-    margin-top: 4px;
-  }
-
-  /* Стикер персонажа в углу */
+  /* Стикер персонажа в углу — поверх скина */
   .sticker {
     position: absolute;
     top: 36px;
@@ -269,6 +168,156 @@
     transform: rotate(8deg);
     z-index: 10;
     filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
+  }
+
+  /* ─── Контент: расположение как в docs/widget-design.png ─── */
+  /* Координаты в % от размеров виджета, position: absolute — текст лежит
+     на скине-картинке в тех же местах, что и в дизайнерском макете. */
+  .content {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none; /* не мешает -webkit-app-region: drag на body */
+  }
+
+  /* Строка 1 (~19% от верха): «Новая задачка!» слева + #tag справа */
+  .header-row {
+    position: absolute;
+    top: 18%;
+    left: 24%;
+    right: 14%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .header-label {
+    font-family: 'Caveat', cursive;
+    font-size: 22px;
+    font-weight: 700;
+    color: #C2185B;
+    border-bottom: 1.5px solid rgba(194, 24, 91, 0.45);
+    padding-bottom: 1px;
+    white-space: nowrap;
+  }
+  .tag-line {
+    font-family: 'Nunito', sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #8B5E83;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+
+  /* Строка 2 (~30%): главная задача — Nunito uppercase жирный на розовой плашке */
+  .main-task {
+    position: absolute;
+    top: 30%;
+    left: 24%;
+    right: 14%;
+    background: rgba(255, 179, 217, 0.55);
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 15px;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #4A2C4D;
+    line-height: 1.25;
+    word-wrap: break-word;
+  }
+
+  /* Строка 3 (~41%): подзадача — Nunito uppercase мелким */
+  .subtask {
+    position: absolute;
+    top: 41%;
+    left: 38%;
+    right: 14%;
+    font-family: 'Nunito', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: #8B5E83;
+    line-height: 1.3;
+    word-wrap: break-word;
+  }
+
+  /* Строка 4 (~48%): «Кому: …» — Caveat справа */
+  .to-line {
+    position: absolute;
+    top: 48%;
+    left: 30%;
+    right: 8%;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    font-weight: 600;
+    color: #4A2C4D;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Строка 5 (~52%): «От: …» — Caveat справа */
+  .from-line {
+    position: absolute;
+    top: 52%;
+    left: 30%;
+    right: 8%;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    font-weight: 600;
+    color: #4A2C4D;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Строка 6 (~67%): «Категория: …» — Caveat слева */
+  .category-line {
+    position: absolute;
+    top: 67%;
+    left: 14%;
+    right: 14%;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    font-weight: 600;
+    color: #4A2C4D;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Строка 7 (~72%): «Приоритет: …» — Caveat слева */
+  .priority-line {
+    position: absolute;
+    top: 72%;
+    left: 14%;
+    right: 14%;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    font-weight: 600;
+    color: #4A2C4D;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Строка 8 (~86%): «Напомню …» — Caveat внизу, ярко-розовый */
+  .reminder {
+    position: absolute;
+    top: 86%;
+    left: 14%;
+    right: 14%;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    font-weight: 700;
+    color: #C2185B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Контекстное меню (ПКМ) */
@@ -322,7 +371,7 @@
     display: block;
   }
 
-  /* B4: тостер для ошибок API */
+  /* Тостер для ошибок API */
   .toast {
     position: fixed;
     bottom: 16px;
@@ -348,19 +397,15 @@
 
   /* ── Фон-картинка записки (build/widget-design.png) ──
      Если файл на месте — рисуем записку картинкой (нарисованную дизайном),
-     а CSS-имитацию блокнота (линии, дырки, васи-лента, скрепка) прячем.
-     Файла нет / битый — остаётся CSS-блокнот выше (фолбэк). */
+     а CSS-имитацию блокнота (линии, дырки, васи-лента, скрепка) прячем. */
   body.has-design .widget {
-    /* Записка = сама картинка: растянута на всё окно, вокруг — прозрачность
-       окна (поля рисунка прозрачные). Текст lies прямо на рисунке.
-       Радиус/тень прочь: края нарисованы в картинке, CSS их не должен резать. */
     background: url('../build/widget-design.png') center / 100% 100% no-repeat;
     border-radius: 0;
     box-shadow: none;
   }
-  body.has-design .widget::before,   /* линии блокнота */
-  body.has-design .widget::after,    /* красная линия тетради */
-  body.has-design .holes,            /* дырки */
+  body.has-design .widget::before,
+  body.has-design .widget::after,
+  body.has-design .holes,
   body.has-design .clip,
   body.has-design .pin,
   body.has-design .heart,
@@ -372,7 +417,7 @@
 </head>
 <body>
   <div class="widget" id="widget">
-    <!-- Дырки от блокнота -->
+    <!-- Дырки от блокнота (фолбэк, скрыто при has-design) -->
     <div class="holes">
       <div class="hole"></div>
       <div class="hole"></div>
@@ -381,7 +426,7 @@
       <div class="hole"></div>
     </div>
 
-    <!-- Декор -->
+    <!-- Декор (фолбэк) -->
     <div class="pin"></div>
     <div class="clip"></div>
     <div class="hearts">
@@ -391,27 +436,21 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- Стикер персонажа -->
+    <!-- Стикер персонажа в углу (поверх скина) -->
     <img class="sticker" id="sticker" src="" alt="" style="display:none" onerror="this.style.display='none'">
 
-    <!-- Контент -->
+    <!-- Контент — позиционирование как в docs/widget-design.png -->
     <div class="content">
-      <div class="tag-line" id="tagLine" style="display:none"></div>
-
-      <div class="title" id="title"></div>
-
-      <div class="description" id="description" style="display:none"></div>
-
-      <div class="divider"></div>
-
-      <div class="footer">
-        <img class="assigned-icon" id="assignedIcon" src="" alt="" onerror="this.style.display='none'">
-        <div>
-          <div class="assigned-label" id="assignedLabel"></div>
-          <div class="from-label" id="fromLabel"></div>
-        </div>
+      <div class="header-row">
+        <span class="header-label">Новая задачка!</span>
+        <span class="tag-line" id="tagLine" style="display:none"></span>
       </div>
-
+      <div class="main-task" id="title"></div>
+      <div class="subtask" id="description" style="display:none"></div>
+      <div class="to-line" id="toLine" style="display:none"></div>
+      <div class="from-line" id="fromLine" style="display:none"></div>
+      <div class="category-line" id="categoryLine" style="display:none"></div>
+      <div class="priority-line" id="priorityLine" style="display:none"></div>
       <div class="reminder" id="reminder"></div>
     </div>
   </div>
@@ -423,32 +462,47 @@
     <button id="btnClose">🚪 Убрать со стола</button>
   </div>
 
-  <!-- B4: тостер для ошибок API -->
+  <!-- Тостер для ошибок API -->
   <div class="toast" id="toast"></div>
 
 <script>
-  // B10: виджет не делает HTTP-запросов — все данные и картинки приходят из main через IPC.
+  // Виджет не делает HTTP-запросов — все данные и картинки приходят из main через IPC.
   // Стикеры персонажей лежат на сервере за basic-auth: <img> не шлёт Authorization,
   // поэтому просим main ('get-resource') — он качает и отдаёт base64 data-URL.
   const TASK_ID = new URLSearchParams(location.search).get('taskId')
 
+  // kitty = Кошечка (Shadow), polechka = Полечка (Sonic) — см. meow-app/prisma/schema.prisma
   const USER_ICONS = {
     kitty: '/shadow.png',
     polechka: '/sonic.png',
     both: '',
   }
+  // «Кому:» — получатель (task.assignedTo). Дательный падеж.
+  // Раньше тут было инвертировано (kitty↔polechka) — исправлено по schema meow-app.
   const USER_LABELS = {
-    kitty: 'Полечке',
-    polechka: 'Кошечке',
+    kitty: 'Кошечке',
+    polechka: 'Полечке',
     both: 'Общей',
   }
-  const USER_FROM = {
-    kitty: 'от Кошечки',
-    polechka: 'от Полечки',
+  // «От:» — отправитель (task.createdBy). Родительный падеж.
+  // Значения без «от » — префикс «От: » добавляется в коде.
+  const USER_NAMES_FROM = {
+    kitty: 'Кошечки',
+    polechka: 'Полечки',
     both: '',
   }
+  // Категории — task.category
+  const CATEGORY_LABELS = {
+    household: 'Бытовое',
+    wishlist: 'Вишлист',
+  }
+  // Приоритеты — task.priority
+  const PRIORITY_LABELS = {
+    normal: 'Обычная',
+    urgent: 'Срочная',
+  }
 
-  // B10: запрашиваем свой таск из кэша main при старте, и слушаем обновления
+  // Запрашиваем свой таск из кэша main при старте, и слушаем обновления
   function handleTask(task) {
     if (!task || task.status !== 'todo') {
       // задачу выполнили/удалили — main сам закроет виджет, но подстрахуемся
@@ -464,12 +518,12 @@
   }
 
   // Фон-картинка записки: если файл дизайн-рисованной записки есть в сборке —
-  // включаем скин (класс прячем CSS-блокнот и показывает картинку)
+  // включаем скин (прячем CSS-блокнот и показываем картинку)
   const designProbe = new Image()
   designProbe.onload = () => document.body.classList.add('has-design')
   designProbe.src = '../build/widget-design.png'
 
-  // B4: тостер для ошибок
+  // Тостер для ошибок
   function showToast(message, duration = 2500) {
     const toast = document.getElementById('toast')
     toast.textContent = message
@@ -480,8 +534,8 @@
   // Действия из контекстного меню
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnComplete').onclick = async () => {
-      hideContextMenu() // B3: меню закрывается сразу
-      const res = await window.electronAPI?.completeTask(TASK_ID) // B4: проверяем результат
+      hideContextMenu()
+      const res = await window.electronAPI?.completeTask(TASK_ID)
       if (!res?.ok) showToast('не получилось отметить выполненным 😿')
       // виджет закроется сам, когда main увидит status !== 'todo'
     }
@@ -508,45 +562,74 @@
   }
 
   function renderTask(task) {
-    // Тег
+    // #tag — справа в строке заголовка
     const tagLine = document.getElementById('tagLine')
     if (task.tag) {
       tagLine.textContent = '#' + task.tag
-      tagLine.style.display = 'flex'
+      tagLine.style.display = 'inline'
+    } else {
+      tagLine.style.display = 'none'
     }
 
-    // Заголовок + приоритет (B16: textContent + createElement вместо innerHTML+escapeHtml)
+    // Главная задача — Nunito uppercase на розовой плашке.
+    // (urgent-бейдж «🔥 СРОЧНО» убран — приоритет теперь отдельной строкой ниже)
     const title = document.getElementById('title')
     title.textContent = task.title || ''
-    if (task.priority === 'urgent') {
-      const badge = document.createElement('span')
-      badge.className = 'urgent-badge'
-      badge.textContent = '🔥 СРОЧНО'
-      title.appendChild(badge)
-    }
 
-    // Описание
+    // Подзадача — Nunito uppercase мелким
     const desc = document.getElementById('description')
     if (task.description) {
       desc.textContent = task.description
       desc.style.display = 'block'
+    } else {
+      desc.style.display = 'none'
     }
 
-    // Исполнитель
-    const icon = document.getElementById('assignedIcon')
-    const label = document.getElementById('assignedLabel')
-    const from = document.getElementById('fromLabel')
+    // Кому: — получатель
+    const toLine = document.getElementById('toLine')
+    if (task.assignedTo && USER_LABELS[task.assignedTo]) {
+      toLine.textContent = 'Кому: ' + USER_LABELS[task.assignedTo]
+      toLine.style.display = 'block'
+    } else {
+      toLine.style.display = 'none'
+    }
 
+    // От: — отправитель
+    const fromLine = document.getElementById('fromLine')
+    if (task.createdBy && USER_NAMES_FROM[task.createdBy]) {
+      fromLine.textContent = 'От: ' + USER_NAMES_FROM[task.createdBy]
+      fromLine.style.display = 'block'
+    } else {
+      fromLine.style.display = 'none'
+    }
+
+    // Категория:
+    const categoryLine = document.getElementById('categoryLine')
+    const cat = CATEGORY_LABELS[task.category]
+    if (cat) {
+      categoryLine.textContent = 'Категория: ' + cat
+      categoryLine.style.display = 'block'
+    } else {
+      categoryLine.style.display = 'none'
+    }
+
+    // Приоритет:
+    const priorityLine = document.getElementById('priorityLine')
+    const pr = PRIORITY_LABELS[task.priority]
+    if (pr) {
+      priorityLine.textContent = 'Приоритет: ' + pr
+      priorityLine.style.display = 'block'
+    } else {
+      priorityLine.style.display = 'none'
+    }
+
+    // Стикер персонажа в углу
     const sticker = document.getElementById('sticker')
     if (task.assignedTo && USER_ICONS[task.assignedTo]) {
-      setProtectedImage(icon, USER_ICONS[task.assignedTo]) // basic-auth через main
       setProtectedImage(sticker, USER_ICONS[task.assignedTo])
     } else {
-      icon.style.display = 'none'
-      sticker.style.display = 'none' // B9: скрываем стикер тоже
+      sticker.style.display = 'none'
     }
-    label.textContent = USER_LABELS[task.assignedTo] || ''
-    from.textContent = USER_FROM[task.createdBy] || ''
 
     // Напоминание
     const reminder = document.getElementById('reminder')
@@ -558,14 +641,14 @@
         day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
       })
     } else {
-      reminder.textContent = 'напомню через 5 минут!'
+      reminder.textContent = 'Напомню через 5 минут!'
     }
   }
 
   // ПКМ — контекстное меню
   function showContextMenu(x, y) {
     const menu = document.getElementById('contextMenu')
-    // B6: не вылезать за края виджета
+    // не вылезать за края виджета
     const MENU_W = 180
     const MENU_H = 124
     if (x + MENU_W > window.innerWidth) x = window.innerWidth - MENU_W - 4
@@ -585,13 +668,12 @@
     showContextMenu(e.clientX, e.clientY)
   })
   document.addEventListener('click', (e) => {
-    // не закрываем меню при клике внутри него
     if (!e.target.closest('.context-menu')) {
       hideContextMenu()
     }
   })
 
-  // B10: опроса больше нет — main сам пушит task:update
+  // Опроса больше нет — main сам пушит task:update
 </script>
 </body>
 </html>
