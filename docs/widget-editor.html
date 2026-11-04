@@ -3,11 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <title>мяу — редактор раскладки виджета v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Comfortaa:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body {
-    font-family: system-ui, sans-serif;
+    font-family: 'Comfortaa', system-ui, sans-serif;
     background: #1a1a26;
     color: #ddd;
     padding: 12px;
@@ -559,17 +562,20 @@
   const PRIORITY_LABELS = { normal: 'Обычная', urgent: 'Срочная' }
 
   // ====== Стили блоков в сцене (чтобы выглядели похоже на виджет) ======
+  // Стили блоков в сцене — синхронизированы с widget/index.html (v2.0.x).
+  // Те же шрифты, размеры, цвета — чтобы блок в сцене выглядел как настоящий
+  // текст виджета, и ты видела реальную ширину/высоту, а не уменьшенную копию.
   const STYLES = {
-    headerLabel: { color: '#C2185B', fontWeight: 700, fontSize: '12px', textDecoration: 'underline' },
-    tagLine:     { color: '#8B5E83', fontWeight: 800, fontSize: '10px', textTransform: 'uppercase' },
-    title:       { color: '#46164b', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', background: 'rgba(255,179,217,0.55)', borderRadius: '4px', textAlign: 'center' },
-    description: { color: '#8B5E83', fontWeight: 600, fontSize: '9px', textTransform: 'uppercase' },
-    categoryLine:{ color: '#4A2C4D', fontWeight: 400, fontSize: '10px' },
-    fromLine:    { color: '#4A2C4D', fontWeight: 600, fontSize: '12px', textAlign: 'right' },
-    toLine:      { color: '#4A2C4D', fontWeight: 600, fontSize: '12px', textAlign: 'right' },
-    priorityLine:{ color: '#4A2C4D', fontWeight: 600, fontSize: '13px' },
-    reminder:    { color: '#C2185B', fontWeight: 700, fontSize: '16px', textAlign: 'center' },
-    refreshBtn:  { color: '#8B5E83', fontWeight: 400, fontSize: '22px', background: 'rgba(255,255,255,0.6)', borderRadius: '50%', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+    headerLabel: { fontFamily: "'Comfortaa', sans-serif", color: '#C2185B', fontWeight: 700, fontSize: '16px', borderBottom: '1.5px solid rgba(194,24,91,0.45)', paddingBottom: '1px' },
+    tagLine:     { fontFamily: "'Comfortaa', sans-serif", color: '#8B5E83', fontWeight: 800, fontSize: '12px', textTransform: 'uppercase' },
+    title:       { fontFamily: "'Caveat', cursive", color: '#46164b', fontWeight: 800, fontSize: '16px', textTransform: 'uppercase', background: 'rgba(255,179,217,0.55)', padding: '6px 14px', borderRadius: '8px', textAlign: 'center', lineHeight: '1.25' },
+    description: { fontFamily: "'Comfortaa', sans-serif", color: '#8B5E83', fontWeight: 600, fontSize: '11px', textTransform: 'uppercase' },
+    categoryLine:{ fontFamily: "'Comfortaa', sans-serif", color: '#4A2C4D', fontWeight: 400, fontSize: '11px' },
+    fromLine:    { fontFamily: "'Comfortaa', sans-serif", color: '#4A2C4D', fontWeight: 600, fontSize: '14px', textAlign: 'right' },
+    toLine:      { fontFamily: "'Comfortaa', sans-serif", color: '#4A2C4D', fontWeight: 600, fontSize: '14px', textAlign: 'right' },
+    priorityLine:{ fontFamily: "'Comfortaa', sans-serif", color: '#4A2C4D', fontWeight: 600, fontSize: '15px' },
+    reminder:    { fontFamily: "'Comfortaa', sans-serif", color: '#C2185B', fontWeight: 700, fontSize: '20px', textAlign: 'center' },
+    refreshBtn:  { fontFamily: "'Comfortaa', sans-serif", color: '#8B5E83', fontWeight: 400, fontSize: '26px', background: 'rgba(255,255,255,0.6)', borderRadius: '50%', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   }
 
   let blocks = BLOCKS_INIT.map(b => ({ ...b }))
