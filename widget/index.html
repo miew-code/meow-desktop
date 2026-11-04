@@ -160,29 +160,29 @@
   /* Стикер персонажа в углу убран (v1.5.2) — JS-added <img> дублировал вшитый
      в скин Shadow. Теперь только статичный стикер из скина. */
 
-  /* ─── Контент: расположение как в docs/widget-design.png ─── */
-  /* Координаты в % от размеров виджета, position: absolute — текст лежит
-     на скине-картинке в тех же местах, что и в дизайнерском макете. */
+  /* ─── Контент: flexbox column, адаптируется под длину текста ─── */
+  /* Padding оставляет место под декор скина (pin/clip сверху, washi tape
+     снизу, дырки с красной линией слева, стикер Shadow справа сверху). */
   .content {
     position: absolute;
     inset: 0;
     z-index: 5;
-    pointer-events: none; /* не мешает -webkit-app-region: drag на body */
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    padding: 60px 50px 70px 70px;
+    gap: 8px;
   }
 
-  /* Строка 1 (~19% от верха): «Новая задачка!» слева + #tag справа */
+  /* Строка 1: «Новая задачка!» + #tag (packed left) */
   .header-row {
-    position: absolute;
-    top: 18%;
-    left: 24%;
-    right: 14%;
     display: flex;
     align-items: baseline;
     gap: 14px;
   }
   .header-label {
     font-family: 'Caveat', cursive;
-    font-size: 24px;
+    font-size: 26px;
     font-weight: 700;
     color: #C2185B;
     border-bottom: 1.5px solid rgba(194, 24, 91, 0.45);
@@ -197,17 +197,15 @@
     letter-spacing: 0.3px;
   }
 
-  /* Строка 2 (~30%): главная задача — Nunito uppercase жирный на розовой плашке */
+  /* Главная задача — Nunito uppercase жирный на розовой плашке, по длине текста */
   .main-task {
-    position: absolute;
-    top: 30%;
-    left: 24%;
-    max-width: 62%; /* подложка по длине текста, не до края; cap тот же, что и было */
+    align-self: flex-start;
+    max-width: 100%;
     background: rgba(255, 179, 217, 0.55);
     padding: 6px 14px;
     border-radius: 8px;
     font-family: 'Nunito', sans-serif;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 800;
     text-transform: uppercase;
     color: #4A2C4D;
@@ -215,14 +213,13 @@
     word-wrap: break-word;
   }
 
-  /* Строка 3 (~41%): подзадача — Nunito uppercase мелким */
+  /* Подзадача — Nunito uppercase мелким, сдвинута вправо */
   .subtask {
-    position: absolute;
-    top: 41%;
-    left: 38%;
-    right: 14%;
+    align-self: flex-start;
+    margin-left: 14%;
+    max-width: 86%;
     font-family: 'Nunito', sans-serif;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     text-transform: uppercase;
     color: #8B5E83;
@@ -230,68 +227,54 @@
     word-wrap: break-word;
   }
 
-  /* Строка 4 (~48%): «Кому: …» — Caveat справа */
+  /* «Кому: …» — Caveat, прижато вправо */
   .to-line {
-    position: absolute;
-    top: 48%;
-    left: 30%;
-    right: 18%;
+    align-self: flex-end;
     font-family: 'Caveat', cursive;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
     text-align: right;
     word-wrap: break-word;
   }
 
-  /* Строка 5 (~52%): «От: …» — Caveat справа */
+  /* «От: …» — Caveat, прижато вправо */
   .from-line {
-    position: absolute;
-    top: 52%;
-    left: 30%;
-    right: 18%;
+    align-self: flex-end;
     font-family: 'Caveat', cursive;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
     text-align: right;
     word-wrap: break-word;
   }
 
-  /* Строка 6 (~67%): «Категория: …» — Caveat слева */
+  /* «Категория: …» — Caveat слева */
   .category-line {
-    position: absolute;
-    top: 67%;
-    left: 14%;
-    right: 14%;
+    align-self: flex-start;
     font-family: 'Caveat', cursive;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
     word-wrap: break-word;
   }
 
-  /* Строка 7 (~72%): «Приоритет: …» — Caveat слева */
+  /* «Приоритет: …» — Caveat слева */
   .priority-line {
-    position: absolute;
-    top: 72%;
-    left: 14%;
-    right: 14%;
+    align-self: flex-start;
     font-family: 'Caveat', cursive;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
     word-wrap: break-word;
   }
 
-  /* Строка 8 (~86%): «Напомню …» — Caveat внизу, ярко-розовый */
+  /* «Напомню …» — Caveat внизу по центру, ярко-розовый */
   .reminder {
-    position: absolute;
-    top: 86%;
-    left: 14%;
-    right: 14%;
+    margin-top: auto;
+    align-self: center;
     font-family: 'Caveat', cursive;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 700;
     color: #C2185B;
     text-align: center;

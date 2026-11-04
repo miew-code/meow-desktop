@@ -218,26 +218,28 @@ Titlebar — **отдельная полоска сверху** (не слива
 - Декор: кнопка сверху (розовая), скрепка, сердечки, васи-лента снизу
 - Статичный стикер Shadow вшит в скин (правый верхний угол). JS-added динамический стикер убран в v1.5.2 — дублировал вшитый
 
-Размер: 360×480 (с v1.5.0; было 240×360), можно ресайзить (min 280×360). Прозрачный фон.
-Обычные окна: лежат на рабочем столе, другие окна их перекрывают (alwaysOnTop убран
-2026-11-03 по просьбе пользователей).
+Размер: 470×500 (с v1.7.0; было 360×480 в v1.5.0, 240×360 до того), можно ресайзить
+(min 350×420). Прозрачный фон. Обычные окна: лежат на рабочем столе, другие окна
+их перекрывают (alwaysOnTop убран 2026-11-03 по просьбе пользователей).
 
 ### Расположение текста в виджете
 
-Текст на записке лежит **поверх скин-картинки** в фиксированных позициях (координаты
-в % от размеров окна, `position: absolute` — масштабируется вместе с ресайзом).
-Порядок сверху вниз (см. `docs/widget-design.png` — референс макета):
+С v1.7.0 — **flexbox column** вместо `position: absolute` с % координатами. Текст
+стекается естественно с своими высотами + `gap: 8px`, адаптируется под длину
+контента. `.content` имеет `padding: 60px 50px 70px 70px` — оставляет место под
+декор скина (pin/clip сверху, washi tape снизу, дырки с красной линией слева,
+стикер Shadow справа сверху).
 
-| % top | Блок | Шрифт | Что отображает |
+| Блок | Layout | Шрифт | Что отображает |
 |---|---|---|---|
-| ~18% | «Новая задачка!» + `#tag` (flex row packed left, gap 14px) | Caveat 24px / Nunito 800 uppercase 14px | статичный лейбл + `task.tag` рядом |
-| ~30% | `task.title` на розовой плашке (`max-width: 62%`, по длине текста) | Nunito 800 uppercase 17px | главная задача |
-| ~41% | `task.description` | Nunito 600 uppercase 12px | подзадача |
-| ~48% | «Кому: …» (right-aligned, `right:18%`) | Caveat 22px | `USER_LABELS[task.assignedTo]` (дательный падеж) |
-| ~52% | «От: …» (right-aligned, `right:18%`) | Caveat 22px | `USER_NAMES_FROM[task.createdBy]` (родительный падеж) |
-| ~67% | «Категория: …» | Caveat 22px | `CATEGORY_LABELS[task.category]` (household→Бытовое, wishlist→Вишлист) |
-| ~72% | «Приоритет: …» | Caveat 22px | `PRIORITY_LABELS[task.priority]` (normal→Обычная, urgent→Срочная) |
-| ~86% | «Напомню …» (`text-align: center`) | Caveat 700 22px, ярко-розовый | если `remindPaused` → «🔕 …»; иначе если `dueAt` → «⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
+| `.header-row` («Новая задачка!» + `#tag`) | flex row packed left, gap 14px | Caveat 26px / Nunito 800 uppercase 14px | статичный лейбл + `task.tag` |
+| `.main-task` | `align-self: flex-start`, по длине текста, на розовой плашке | Nunito 800 uppercase 18px | `task.title` |
+| `.subtask` | `align-self: flex-start`, `margin-left: 14%` | Nunito 600 uppercase 13px | `task.description` |
+| `.to-line` | `align-self: flex-end` (прижато вправо) | Caveat 24px | «Кому: » + `USER_LABELS[task.assignedTo]` |
+| `.from-line` | `align-self: flex-end` | Caveat 24px | «От: » + `USER_NAMES_FROM[task.createdBy]` |
+| `.category-line` | `align-self: flex-start` | Caveat 24px | «Категория: » + `CATEGORY_LABELS[task.category]` |
+| `.priority-line` | `align-self: flex-start` | Caveat 24px | «Приоритет: » + `PRIORITY_LABELS[task.priority]` |
+| `.reminder` | `margin-top: auto` (внизу) + `align-self: center` | Caveat 700 24px, ярко-розовый | `remindPaused`→«🔕 …»; `dueAt`→«⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
 
 urgent-бейдж «🔥 СРОЧНО» на title убран (v1.4.0) — приоритет виден только строкой
 «Приоритет: Срочная». Иконки персонажа в строке «Кому:» тоже нет. JS-added
