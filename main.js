@@ -1,6 +1,8 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
+const crypto = require('crypto')          // sha256 сверки скачанного exe (если сервер отдаёт)
+const { spawn } = require('child_process')   // внешний ps1-обновитель
 
 // API: без basic-auth в URL (fetch её игнорирует), через заголовок.
 // Креды берутся так: env MEOW_BASIC_USER/MEOW_BASIC_PASS (dev) → config.json
@@ -356,9 +358,22 @@ ipcMain.handle('get-resource', async (_event, pathname) => {
 
 // ─── Автообновление: desk.miew.ru/download/ ───
 // CI выкладывает exe + version.json на сервер. Приложение сравнивает версии
-// и умеет само скачать и заменить запущенный exe (Windows разрешает
-// переименование работающего файла). GitHub-токен в exe не нужен — качаем
+// и скачивает обновление в userData. GitHub-токен в exe не нужен — качаем
 // со своего сервера под тем же basic-auth.
+//
+// КАК ПОДМЕНЯЕТСЯ EXE. Раньше пробовали переименовать работающий exe прямо
+// изнутри процесса — в portable это НЕВОЗМОЖНО: пользовательский exe открыт
+// обёрткой NSIS (electron-builder portable target), стаб читает свои
+// data blocks через хэндл БЕЗ FILE_SHARE_DELETE и держит его всю жизнь
+// приложения. Образ процесса Windows открывает с FILE_SHARE_DELETE (rename
+// живого exe в норме легален), но хэндл обёртки снимает DELETE-доступ
+//→_rename даёт EBUSY/EPERM ВСЕГДА, а не «минуту» — отсюда вечные
+// «не удалось подменить рабочий exe» у части пользователей (стер. v1.4.1).
+// Активная image-секция обёртки заодно запрещает и запись поверх файла.
+// Поэтому exe трогает ТОЛЬКО внешний PowerShell-обновитель: он стартует
+// detached, ждёт выхода electron-процесса И обёртки-родителя, дожидается
+// фактического освобождения файла (exclusive open), копирует, стартует
+// новый exe и прибирает temp.
 
 // Настоящий exe пользователя. Portable-сборка electron-builder при каждом
 // запуске распаковывается в %TEMP% и работает копией оттуда (app.getPath('exe')
@@ -419,65 +434,130 @@ async function checkForUpdates({ silent = false } = {}) {
   if (choice.response === 0) runUpdate(info)
 }
 
+// ─── Пути служебных файлов апдейтера (userData) ───
+const UPDATE_FILE = () => path.join(app.getPath('userData'), 'meow-update.exe')     // готовый скачанный exe
+const UPDATE_PART = () => UPDATE_FILE() + '.part'                                   // недокачанный обрывок
+const UPDATER_LOG = () => path.join(app.getPath('userData'), 'updater.log')
+const UPDATER_PS1 = () => path.join(app.getPath('userData'), 'meow-updater.ps1')
+
+function isPortable() { return !!process.env.PORTABLE_EXECUTABLE_FILE }
+
+// pid portable-обёртки (NSIS-стаба) — это наш родительский процесс. Если env
+// нет (не portable) или ppid мусорный — 0: скрипт тогда положится на
+// независимую проверку «файл реально свободен».
+function wrapperPid() {
+  const p = Number(process.ppid) || 0
+  return isPortable() && p > 1 && p !== process.pid ? p : 0
+}
+
 // ─── Внешний PowerShell-обновитель ───
-// Если rename running exe не выходит даже после 78с ретраев (антивирус держит
-// файл) — пишем .ps1 в userData, spawn powershell.exe -File .ps1 detached,
-// exit app. PowerShell: ждёт пока процесс приложения завершится (Get-Process
-// -Id), потом Copy-Item temp → exe с ретраями (30 × 2с = ~минуту), стартует
-// новый exe, удаляет temp. Файл в момент копирования никем не занят.
-//
-// PowerShell вместо .bat (v1.8.1): cmd.exe copy + chcp 65001 ненадёжно работает
-// с кириллицей в путях (userData содержит «мяу»), PowerShell handle'ит UTF-8
-// нативно через -LiteralPath. Плюс windowsHide:true — окно не появляется.
-function writeUpdaterPowerShell(tmpPath, exePath, logPath) {
-  const psPath = path.join(app.getPath('userData'), 'meow-updater.ps1')
-  const pid = process.pid
-  // Одинарные кавычки для PowerShell literal strings, внутренние ' → ''
-  const q = (s) => "'" + s.replace(/'/g, "''") + "'"
-  const script = `# meow-updater — ждет выхода приложения, копирует temp -> exe, перезапускает
-$ErrorActionPreference = 'Stop'
-$pid_to_wait = ${pid}
-$tmpPath = ${q(tmpPath)}
-$exePath = ${q(exePath)}
-$logPath = ${q(logPath)}
-
-Start-Sleep -Seconds 2
-
-# Ждём пока приложение выйдет
-while (Get-Process -Id $pid_to_wait -ErrorAction SilentlyContinue) {
-  Start-Sleep -Seconds 1
+// Пишет meow-updater.ps1 в userData и стартует его detached. Скрипт:
+// 1) берёт именованный мьютекс — второй параллельный обновитель (пользователь
+//    перезапустил приложение, пока первый ещё копирует) молча уходит;
+// 2) ждёт исчезновения electron-pid и обёртки-родителя (обёртка живёт дольше:
+//    после electron она чистит temp и только потом отпускает exe);
+// 3) дожидается фактического освобождения файла — exclusive open (ReadWrite
+//    без шаринга) в ретрай-цикле: единственный надёжный критерий «можно
+//    подменять», ловит и антивирус, и обёртку, и индексатор; не дождались —
+//    выходим, НИЧЕГО не трогая (старая версия остаётся рабочей);
+// 4) копирует meow-update.exe в $Dst.new, сверяет размер с исходником;
+// 5) атомарно подменяет [File]::Replace(.new → exe, бэкап в exe.old) — при
+//    любом сбое до этой точки старая версия нетронута;
+// 6) стартует новый exe, прибирает исходник, всё пишет в updater.log.
+// Скрипт НАМЕРЕННО ASCII-only: PowerShell 5.1 читает файл без BOM как ANSI,
+// кириллические пути (userData содержит «мяу») передаём ПАРАМЕТРАМИ —
+// командная строка Windows всегда Unicode. Wichtig: в теле никакого
+// $ErrorActionPreference = 'SilentlyContinue' — Copy-Item в try/catch должен
+// ловить ошибки как terminating (-ErrorAction Stop по умолчанию), иначе
+// подмена молча «успевает» и убивает скачанный файл.
+// ВАЖНО: путь к мьютексу Global\\ при экранировании в JS-строке → один \.
+function writeExternalUpdater() {
+  const script = [
+    'param([int]$MainPid = 0, [int]$WrapPid = 0, [string]$Src, [string]$Dst, [string]$Log)',
+    "$ErrorActionPreference = 'Stop'",
+    "function Log($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('s') + ' ' + $m) -Encoding UTF8 } catch {} }", // лог обязан жить даже при сбоях
+    "$mtx = New-Object System.Threading.Mutex($false, 'Global\\meow-updater')",
+    "if (-not $mtx.WaitOne(0)) { Log 'another updater is already running'; exit 1 }",
+    "Log ('start main=' + $MainPid + ' wrap=' + $WrapPid)",
+    "if (-not (Test-Path -LiteralPath $Src)) { Log 'src missing'; exit 1 }",
+    'foreach ($p in @($MainPid, $WrapPid)) {',
+    '  if ($p -le 1) { continue }',
+    '  for ($i = 0; $i -lt 900; $i++) { if (-not (Get-Process -Id $p -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 200 }',
+    '}',
+    '# wait until nothing holds the exe (wrapper/AV release it only after full exit)',
+    '$free = $false',
+    'for ($i = 0; $i -lt 240; $i++) {',
+    "  try { $fs = [System.IO.File]::Open($Dst, 'Open', 'ReadWrite', 'None'); $fs.Close(); $free = $true; break } catch { Start-Sleep -Milliseconds 500 }",
+    '}',
+    "if (-not $free) { Log 'dst never became free'; exit 1 }",
+    "# copy to $Dst.new and verify size BEFORE touching the old exe",
+    "$new = $Dst + '.new'",
+    'Copy-Item -LiteralPath $Src -Destination $new -Force',
+    'if ((Get-Item -LiteralPath $new).Length -ne (Get-Item -LiteralPath $Src).Length) { Log ' + "'size mismatch'" + '; Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue; exit 1 }',
+    'try {',
+    "  [System.IO.File]::Replace($new, $Dst, $Dst + '.old')",
+    "  Log 'swapped with backup'",
+    '} catch {',
+    "  Move-Item -LiteralPath $Dst -Destination ($Dst + '.old') -Force -ErrorAction SilentlyContinue",
+    '  Move-Item -LiteralPath $new -Destination $Dst -Force',
+    "  Log 'moved (replace unavailable)'",
+    '}',
+    'Start-Process -FilePath $Dst',
+    'Remove-Item -LiteralPath $Src -Force',
+    "Log 'spawned'",
+  ].join('\n')
+  fs.writeFileSync(UPDATER_PS1(), script, 'utf8')
+  return UPDATER_PS1()
 }
 
-# Retry copy (30 x 2с = ~минуту максимум)
-$retries = 0
-$copied = $false
-while ($retries -lt 30 -and -not $copied) {
+// Запускает внешний обновитель. Promise<boolean>: true — powershell жив и не
+// умер в первые полторы секунды (значит взял мьютекс и ждёт нас); false —
+// spawn провалился ИЛИ скрипт мгновенно вышел (AppLocker/политика запретили
+// powershell, либо уже крутится второй обновитель). false => не выходим:
+// обновление остаётся pending и попробует снова на следующем старте.
+function launchExternalUpdater() {
+  let ps1Path
   try {
-    Copy-Item -LiteralPath $tmpPath -Destination $exePath -Force
-    $copied = $true
-  } catch {
-    $retries++
-    Start-Sleep -Seconds 2
+    ps1Path = writeExternalUpdater()
+  } catch (e) {
+    console.error('[updater] не удалось записать meow-updater.ps1:', e)
+    return Promise.resolve(false)
   }
+  const args = [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+    '-File', ps1Path,
+    '-MainPid', String(process.pid),
+    '-WrapPid', String(wrapperPid()),
+    '-Src', UPDATE_FILE(),
+    '-Dst', getUserExePath(),
+    '-Log', UPDATER_LOG(),
+  ]
+  return new Promise((resolve) => {
+    let settled = false
+    const fail = () => { if (!settled) { settled = true; resolve(false) } }
+    const win = () => { if (!settled) { settled = true; resolve(true) } }
+    let child
+    try {
+      child = spawn('powershell.exe', args, { detached: true, stdio: 'ignore', windowsHide: true })
+    } catch (e) {
+      console.error('[updater] powershell spawn threw:', e)
+      fail()
+      return
+    }
+    child.on('error', (e) => { console.error('[updater] powershell spawn failed:', e); fail() })
+    child.on('exit', (code) => {
+      // мгновенный ненулевой выход = запуск отклонён (второй мьютекс/AppLocker)
+      if (code !== null && code !== 0) fail()
+    })
+    child.unref()
+    setTimeout(win, 1500)
+  })
 }
 
-if (-not $copied) {
-  "update failed at $(Get-Date)" | Out-File -FilePath $logPath -Append -Encoding UTF8
-  exit 1
-}
-
-# Чистим temp, стартуем новый exe
-Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
-Start-Process -FilePath $exePath
-`
-  // BOM для PowerShell 5.1 — иначе может интерпретировать как ANSI
-  fs.writeFileSync(psPath, '\ufeff' + script, 'utf8')
-  return psPath
-}
-
-// Скачивает exe с прогресс-баром и подменяет запущенный файл.
+// Скачивает exe с прогресс-баром и готовит подмену через внешний обновитель.
+// Никогда не трогает пользовательский exe изнутри процесса (см. шапку блока).
 async function runUpdate(info) {
-  updateAbort = new AbortController()
+  updateAbort = new AbortController() // новый на каждый запуск — прошлый AbortError не мешает повтору
   const local = app.getVersion()
 
   updaterWindow = new BrowserWindow({
@@ -504,6 +584,7 @@ async function runUpdate(info) {
   updaterWindow.on('closed', () => {
     updaterWindow = null
     updateAbort?.abort() // закрыли окно — cancels скачивание
+    try { fs.unlinkSync(UPDATE_PART()) } catch {} // недокачанный обрывок нам не нужен
   })
 
   const send = (data) => {
@@ -512,7 +593,7 @@ async function runUpdate(info) {
     }
   }
 
-  let tmpPath = null
+  let out = null // пишущий поток — нужен в catch, чтобы прибить при сбое
   try {
     const auth = getAuthHeader()
     const r = await fetch(`${MEOW_API}/download/${encodeURIComponent(info.exe)}`, {
@@ -521,120 +602,70 @@ async function runUpdate(info) {
     })
     if (!r.ok) throw new Error('сервер ответил HTTP ' + r.status)
     const total = Number(r.headers.get('content-length')) || 0
+    if (!total) throw new Error('сервер не отдал размер файла (content-length)')
 
-    tmpPath = path.join(app.getPath('userData'), 'meow-update.exe')
-    const out = fs.createWriteStream(tmpPath)
+    // Качаем в .part: недокачанный обрывок никогда не станет «готовым» файлом
+    const partPath = UPDATE_PART()
+    try { fs.unlinkSync(partPath) } catch {}
+    out = fs.createWriteStream(partPath)
+    // Ошибка диска (место кончилось и т.п.) не должна ронять приложение:
+    // фиксируем и прерываем скачивание.
+    let streamErr = null
+    out.on('error', (e) => { streamErr = e; updateAbort.abort() })
     let received = 0
     const { Readable } = require('stream')
+    const { once } = require('events')
     for await (const chunk of Readable.fromWeb(r.body)) {
+      if (streamErr) throw streamErr
       received += chunk.length
-      out.write(chunk)
+      if (!out.write(chunk)) await once(out, 'drain') // backpressure: не копим exe в памяти
       send({ stage: 'download', received, total })
     }
+    if (streamErr) throw streamErr
     await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())))
 
     send({ stage: 'install' })
-    // Windows разрешает переименовать работающий exe — классический трюк
-    // portable-обновления. ВАЖНО: у portable-сборки app.getPath('exe') — это
-    // распакованная копия в %TEMP%! Настоящий файл пользователя — в env-переменной
-    // от electron-builder (PORTABLE_EXECUTABLE_FILE). Меняем именно его.
-    const exePath = getUserExePath()
-    const oldPath = exePath + '.old'
-    try { fs.unlinkSync(oldPath) } catch {}
-
-    // rename может занять чужой процесс (антивирус сканирует свежескачанный
-    // файл ~минуту, индексатор поиска, вторая копия) — Windows отдаёт EBUSY/EPERM.
-    // renameWithRetry крутит ~78 секунд с экспоненциальным backoff'ом;
-    // onProgress пушит в окно «попытка N из M», чтобы пользователь видел,
-    // что процесс жив, а не завис.
-    const onRetryProgress = ({ attempt, max }) => {
-      send({ stage: 'install', retry: { attempt, max } })
-    }
-    await renameWithRetry(exePath, oldPath, 'подменить рабочий exe', onRetryProgress)
-
+    // Целиком? content-length у нас только свой сервер — ему и верим
+    const st = fs.statSync(partPath)
+    if (st.size !== total) throw new Error('скачалось не всё: ' + st.size + ' из ' + total + ' байт')
+    // Это вообще exe? (MZ-заголовок Windows — отсекает HTML-страницы ошибок и пр.)
+    const fdMagic = fs.openSync(partPath, 'r')
     try {
-      try {
-        await renameWithRetry(tmpPath, exePath, 'установить скачанный exe', onRetryProgress)
-      } catch {
-        fs.copyFileSync(tmpPath, exePath) // а если нет — копируем
-      }
-    } catch (e) {
-      fs.renameSync(oldPath, exePath) // откат: старая версия остаётся рабочей
-      throw e
+      const magic = Buffer.alloc(2)
+      fs.readSync(fdMagic, magic, 0, 2, 0)
+      if (magic[0] !== 0x4d || magic[1] !== 0x5a) throw new Error('скачанный файл не похож на exe — сервер отдал не то')
+    } finally { fs.closeSync(fdMagic) }
+    // Если version.json отдаёт sha256 (необязательно) — сверяем, битые куски не ставим
+    if (info.sha256) {
+      const h = crypto.createHash('sha256').update(fs.readFileSync(partPath)).digest('hex')
+      if (h !== String(info.sha256).toLowerCase()) throw new Error('файл обновления побился при скачивании')
     }
+    try { fs.unlinkSync(UPDATE_FILE()) } catch {}   // хвост от прошлой попытки
+    fs.renameSync(partPath, UPDATE_FILE())
 
+    // Отложенное обновление: если внешний обновитель не осилит (powershell
+    // запрещён политикой, выключили комп до подмены и т.п.) — применим на
+    // следующем старте (applyPendingUpdate зовёт тот же внешний путь), не теряя.
+    savePendingUpdate(info)
+
+    const ok = await launchExternalUpdater()
+    if (!ok) throw new Error(
+      'не удалось запустить внешнее обновление (powershell запрещён?). ' +
+      'Обновление отложено: перезапусти приложение или скачай exe с desk.miew.ru/download/'
+    )
     send({ stage: 'done' })
-    // Перезапуск: стартуем НАСТОЯЩИЙ exe отдельным процессом. Копия в %TEMP%
-    // (из которой мы работаем) будет удалена обёрткой portable сразу после
-    // нашего выхода — app.relaunch() поднял бы призрака. spawn detached
-    // работает и для portable, и для обычной сборки.
-    const { spawn } = require('child_process')
+
+    // Выходим сами: новый exe стартует ps1-скриптом ПОСЛЕ полного нашего
+    // выхода — так он не упрётся в single-instance lock и не сдохнет молча.
     setTimeout(() => {
       isQuiting = true
-      try {
-        spawn(exePath, [], { detached: true, stdio: 'ignore' }).unref()
-      } catch (e) {
-        console.error('[updater] не удалось перезапустить приложение', e)
-      }
       app.exit(0)
-    }, 900)
+    }, 700)
   } catch (e) {
     console.error('[updater]', e)
-    const isLockErr = e && (e.code === 'EBUSY' || e.code === 'EPERM')
-
-    if (isLockErr && tmpPath) {
-      // Rename не вышел — антивирус держит файл даже после 78с ретраев.
-      // Запускаем внешний .bat-обновитель: он подождёт пока приложение выйдет,
-      // потом скопирует temp → exe (с ретраями) и стартует новый exe.
-      // Файл в этот момент никто не держит — антивирусу нечего блокировать.
-      try {
-        const exePath = getUserExePath()
-        const logPath = path.join(app.getPath('userData'), 'updater.log')
-        const psPath = writeUpdaterPowerShell(tmpPath, exePath, logPath)
-        const { spawn } = require('child_process')
-        spawn('powershell.exe', [
-          '-ExecutionPolicy', 'Bypass',
-          '-NoProfile',
-          '-File', psPath,
-        ], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        }).unref()
-        if (updaterWindow && !updaterWindow.isDestroyed()) {
-          updaterWindow.webContents.send('update:error',
-            'не получилось сразу — файл занят антивирусом. ' +
-            'Закрываю приложение, обновлюсь снаружи и перезапущусь через ~10 секунд.'
-          )
-        }
-        // Даём 3 секунды чтобы сообщение отобразилось, потом выходим —
-        // PowerShell-скрипт подхватит.
-        setTimeout(() => {
-          isQuiting = true
-          app.exit(0)
-        }, 3000)
-        return
-      } catch (spawnErr) {
-        console.error('[updater] powershell spawn failed:', spawnErr)
-        // Fallback к pending update
-      }
-
-      // Fallback: pending update (применим при следующем старте)
-      try {
-        savePendingUpdate(tmpPath, info)
-        if (updaterWindow && !updaterWindow.isDestroyed()) {
-          updaterWindow.webContents.send('update:error',
-            'не получилось сразу — файл занят антивирусом. ' +
-            'Обновление отложено: закрой приложение (трей → Выход) и запусти заново.'
-          )
-        }
-        return
-      } catch (saveErr) {
-        console.error('[updater] failed to save pending update:', saveErr)
-      }
-    }
-
-    if (tmpPath) { try { fs.unlinkSync(tmpPath) } catch {} }
+    if (out) { try { out.destroy() } catch {} } // закрыть поток, иначе unlink .part получит EBUSY
+    // Файлы не трогаем: .part чистится при закрытии окна, а готовый
+    // meow-update.exe может пригодиться pending-пути на следующем старте.
     if (updaterWindow && !updaterWindow.isDestroyed()) {
       updaterWindow.webContents.send('update:error', String((e && e.message) || e))
     }
@@ -647,11 +678,11 @@ ipcMain.on('update:cancel', () => {
 })
 
 // ─── Отложенное обновление ───
-// Если rename exe не вышел из-за антивируса — сохраняем инфо о скачанном temp-файле
-// в userData/pending-update.json. При следующем старте приложения пробуем применить:
-// на старте файлы обычно не залочены (антивирус уже отсканировал ранее), и rename
-// проходит без проблем. Если и на старте не вышло — оставляем pending до следующего
-// раза (пользователь может перезагрузить комп).
+// Если внешний обновитель не довёл дело до конца (powershell не поднялся,
+// комп выключили до подмены) — инфо о скачанном meow-update.exe лежит в
+// userData/pending-update.json. На следующем старте снова зовём внешний
+// путь (переименовывать изнутри живого portable — та же ошибка EBUSY).
+// После 2 неудач пользователю показываем окно с ручным сценарием — не молчим.
 
 const PENDING_UPDATE_FILE = 'pending-update.json'
 
@@ -659,12 +690,13 @@ function getPendingUpdatePath() {
   return path.join(app.getPath('userData'), PENDING_UPDATE_FILE)
 }
 
-function savePendingUpdate(tmpPath, info) {
+function savePendingUpdate(info, attempts) {
   const data = {
-    tmpPath,
+    tmpPath: UPDATE_FILE(), // готовый скачанный exe ждёт своей очереди
     version: String(info.version || '?'),
     exe: info.exe,
     fromVersion: app.getVersion(),
+    attempts: attempts || 0,
     savedAt: new Date().toISOString(),
   }
   fs.writeFileSync(getPendingUpdatePath(), JSON.stringify(data, null, 2))
@@ -679,112 +711,93 @@ function readPendingUpdate() {
 }
 
 function clearPendingUpdate() {
-  try { fs.unlinkSync(getPendingUpdatePath()) } catch {}
+  for (const f of [getPendingUpdatePath(), UPDATE_PART(), UPDATE_FILE()]) {
+    try { fs.unlinkSync(f) } catch {}
+  }
 }
 
-// При старте: если есть отложенное обновление — пробуем применить.
-// Возвращает true если применилось (и приложение сейчас перезапустится с новым exe).
+// При старте: если есть отложенное обновление — запускаем внешний
+// обновитель и выходим (он подменит exe, когда мы оба завершимся, и
+// стартует новую версию). Возвращает true если приложение сейчас закроется.
 async function applyPendingUpdate() {
   if (!app.isPackaged) return false // в dev не делаем
+  try {
+    return await doApplyPendingUpdate()
+  } catch (e) {
+    // Синхронные сбои (диск, права) не должны ронять старт приложения
+    console.error('[updater] applyPendingUpdate failed, попробуем на следующем старте:', e)
+    return false
+  }
+}
+
+async function doApplyPendingUpdate() {
   const pending = readPendingUpdate()
   if (!pending) return false
 
-  // Уже на целевой версии — pending применён как-то иначе, чистим
-  if (pending.version && app.getVersion() === pending.version) {
-    clearPendingUpdate()
-    if (pending.tmpPath) { try { fs.unlinkSync(pending.tmpPath) } catch {} }
-    return false
-  }
-
-  if (!pending.tmpPath || !fs.existsSync(pending.tmpPath)) {
+  // Уже на целевой версии — pending применился когда-то ранее, чистим хвосты
+  if (pending.version && !isNewerVersion(pending.version, app.getVersion())) {
     clearPendingUpdate()
     return false
   }
 
-  const exePath = getUserExePath()
-  const oldPath = exePath + '.old'
-  try { fs.unlinkSync(oldPath) } catch {}
+  if (!fs.existsSync(UPDATE_FILE())) {
+    clearPendingUpdate() // файл кто-то унёс — триггерить нечего
+    return false
+  }
 
-  console.log('[updater] applying pending update to', pending.version)
-  try {
-    // Короткие ретраи — на старте файлы обычно свободны (антивирус уже отсканировал).
-    const delays = [500, 1000, 2000, 4000]
-    let lastErr = null
-    for (let i = 0; i <= delays.length; i++) {
-      try {
-        fs.renameSync(exePath, oldPath)
-        lastErr = null
-        break
-      } catch (e) {
-        lastErr = e
-        const code = String((e && e.code) || '')
-        if (code !== 'EBUSY' && code !== 'EPERM') break // не временная ошибка
-        if (i < delays.length) await new Promise((res) => setTimeout(res, delays[i]))
-      }
-    }
-    if (lastErr) throw lastErr
-
-    try {
-      fs.renameSync(pending.tmpPath, exePath)
-    } catch {
-      fs.copyFileSync(pending.tmpPath, exePath)
-    }
-
+  // Не зацикливаемся: после 2 пустых внешних попыток — ручное обновление
+  const attempts = Number(pending.attempts) || 0
+  if (attempts >= 2) {
     clearPendingUpdate()
-    try { fs.unlinkSync(pending.tmpPath) } catch {}
+    dialog.showMessageBox({
+      type: 'warning',
+      title: 'мяу — обновление',
+      message: 'Не получилось обновиться автоматически 😿',
+      detail: 'Скачай свежий exe со страницы desk.miew.ru/download/ (логин-пароль те же, что от борды) ' +
+        'и запусти его. Старый файл после этого можно удалить.',
+      buttons: ['Понятно'],
+    }).catch(() => {})
+    return false
+  }
+  pending.attempts = attempts + 1
+  fs.writeFileSync(getPendingUpdatePath(), JSON.stringify(pending, null, 2))
 
-    // Перезапуск с новым exe
-    const { spawn } = require('child_process')
-    spawn(exePath, [], { detached: true, stdio: 'ignore' }).unref()
+  console.log('[updater] applying pending update via external updater, version', pending.version)
+  const ok = await launchExternalUpdater()
+  if (!ok) {
+    // powershell не поднялся — не выходим и не мешаем работе; попробуем
+    // на следующем старте, после лимита покажем диалог и чистим.
+    console.error('[updater] external updater failed to start; will retry next launch')
+    return false
+  }
+  setTimeout(() => {
     isQuiting = true
     app.exit(0)
-    return true
-  } catch (e) {
-    console.error('[updater] pending update failed, will retry next launch:', e)
-    // Не удаляем pending — попробуем на следующем старте
-    return false
-  }
+  }, 500)
+  return true
 }
 
-// rename с ретраями: EBUSY/EPERM от Windows — почти всегда временное
-// чужая блокировка (антивирус, индексатор, «умная» лента Explorer).
-// Экспоненциальный backoff: первые попытки частые (короткая блокировка),
-// потом длиннее — антивирус может сканировать свежескачанный exe 10-30 секунд.
-// Суммарно ~78 секунд — переживает типичный scan. onProgress (если есть) дёргается
-// перед каждой задержкой, чтобы верхний слой показал «попытка N из M».
-async function renameWithRetry(src, dst, what, onProgress) {
-  const delays = [500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000]
-  let lastErr = null
-  for (let i = 0; i <= delays.length; i++) {
-    try {
-      fs.renameSync(src, dst)
-      return
-    } catch (e) {
-      lastErr = e
-      const code = String((e && e.code) || '')
-      // Ретраим только EBUSY/EPERM. ENOENT и прочее — повторять бессмысленно.
-      if (code !== 'EBUSY' && code !== 'EPERM') break
-      if (i === delays.length) break // последняя попытка была — дальше не ждём
-      if (onProgress) onProgress({ attempt: i + 1, max: delays.length + 1, waitMs: delays[i] })
-      await new Promise((res) => setTimeout(res, delays[i]))
-    }
-  }
-  const code = String((lastErr && lastErr.code) || '')
-  const err = new Error(
-    (code === 'EBUSY' || code === 'EPERM')
-      ? 'не удалось ' + what + ': файл слишком долго занят другим процессом ' +
-        '(антивирус ~минуту проверял и не отпустил). Закрой другие копии ' +
-        'приложения / добавь папку мяу в исключения антивируса и попробуй ещё раз'
-      : 'не удалось ' + what + ': ' + String((lastErr && lastErr.message) || lastErr)
-  )
-  err.code = code
-  throw err
-}
+// (renameWithRetry удалён v2.0.2: в portable переименовывать работающий
+// пользовательский exe изнутри бесполезно — обёртка NSIS держит файл весь
+// сеанс без FILE_SHARE_DELETE; подмену делает внешний ps1-обновитель.)
 
-// хвост от прошлого обновления: exe.old рядом — прибираем на старте
+// хвост от прошлого обновления: exe.old рядом — прибираем на старте.
+// ВАЖНО: если основного exe не оказалось (неудачное обновление прошлых версий
+// обрывалось между rename и откатом), .old — единственная уцелевшая копия:
+// сначала возвращаем его на место, и только потом чистим. Иначе молчаливое
+// удаление .old добивало бы приложение навсегда.
 function cleanupOldExe() {
   if (!app.isPackaged) return
-  try { fs.unlinkSync(getUserExePath() + '.old') } catch {}
+  const exePath = getUserExePath()
+  const oldPath = exePath + '.old'
+  try {
+    if (!fs.existsSync(exePath) && fs.existsSync(oldPath)) {
+      fs.copyFileSync(oldPath, exePath) // воскрешаем старую версию
+    }
+    if (fs.existsSync(exePath)) fs.unlinkSync(oldPath)
+  } catch (e) {
+    console.error('[cleanupOldExe]', e)
+  }
 }
 
 // ─── Виджеты на рабочий стол ───
