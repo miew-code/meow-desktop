@@ -21,6 +21,16 @@
 
 ## Последние изменения
 
+- 2026-11-05: **v2.0.0 — shape-outside: текст обтекает стикер автоматически**.
+  Полная смена парадигмы layout'а: вместо `position: absolute` с ручными
+  координатами (где текст мог налезать на стикер) — **CSS `shape-outside`**.
+  `.sticker-exclusion` (float right + `shape-outside: ellipse()`) создаёт
+  невидимую зону поверх стикера Shadow. Текстовые блоки в **normal flow**
+  автоматически обтекают эту зону — как в журнальной вёрстке. Координаты
+  зоны из VLM-анализа скина (700-895×225-480 в 1097×1100 → width 100px,
+  height 130px, margin-top 20px, margin-right -10px). `.reminder` и
+  `.refresh-btn` — position absolute (внизу). `.header-label` + `.tag-line` —
+  inline (на одной строке). Больше НЕ нужны ручные позиции для каждого блока.
 - 2026-11-05: **v1.9.1 — layout из редактора v2 (user-customized)**.
   Пользователь перенастроила позиции/шрифты/размеры через widget-editor.html
   (drag & drop + resize). Основные изменения: main-task → **Caveat** (был

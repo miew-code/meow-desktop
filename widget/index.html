@@ -160,168 +160,152 @@
   /* Стикер персонажа в углу убран (v1.5.2) — JS-added <img> дублировал вшитый
      в скин Shadow. Теперь только статичный стикер из скина. */
 
-  /* ─── Контент: position:absolute, блоки независимо позиционированы ─── */
-  /* Позиции настроены через редактор виджета (widget-editor.html) v1.9.1 */
+  /* ─── v2.0.0: shape-outside — текст ОБТЕКАЕТ стикер автоматически ─── */
   .content {
     position: absolute;
     inset: 0;
     z-index: 5;
     pointer-events: none;
+    padding: 75px 50px 80px 70px;
   }
 
-  .header-row {
-    position: absolute;
-    top: 13%;
-    left: 40%;
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
+  /* Зона стикера Shadow — float right + shape-outside
+     Текст в normal flow обтекает эту зону автоматически.
+     Координаты из VLM-анализа скина (700-895×225-480 в 1097×1100). */
+  .sticker-exclusion {
+    float: right;
+    width: 100px;
+    height: 130px;
+    margin-top: 20px;
+    margin-right: -10px;
+    shape-outside: ellipse(50% 50% at 50% 50%);
+    -webkit-shape-outside: ellipse(50% 50% at 50% 50%);
+    background: transparent;
   }
 
+  /* Заголовок + тег — inline, на одной строке */
   .header-label {
-    position: absolute;
-    top: 13%;
-    left: 40%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 16px;
     font-weight: 700;
     color: #C2185B;
-    text-align: left;
-    word-wrap: break-word;
     border-bottom: 1.5px solid rgba(194,24,91,0.45);
     padding-bottom: 1px;
-    width: 29%;
+    display: inline;
   }
 
   .tag-line {
-    position: absolute;
-    top: 31%;
-    left: 20%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 12px;
     font-weight: 800;
     color: #8B5E83;
-    text-align: left;
     text-transform: uppercase;
-    word-wrap: break-word;
-    width: 36%;
+    display: inline;
+    margin-left: 14px;
   }
 
+  /* Главная задача — inline-block, обтекает стикер */
   .main-task {
-    position: absolute;
-    top: 18%;
-    left: 22%;
     font-family: 'Caveat', cursive;
     font-size: 16px;
     font-weight: 800;
     color: #46164b;
     text-align: center;
     text-transform: uppercase;
-    word-wrap: break-word;
     background: rgba(255,179,217,0.55);
     padding: 6px 14px;
     border-radius: 8px;
-    width: 50%;
+    display: inline-block;
+    max-width: 60%;
+    margin-top: 8px;
     line-height: 1.25;
+    word-wrap: break-word;
   }
 
+  /* Подзадача — normal flow */
   .subtask {
-    position: absolute;
-    top: 35%;
-    left: 14%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 11px;
     font-weight: 600;
     color: #8B5E83;
-    text-align: left;
+    text-transform: uppercase;
+    margin-top: 6px;
     word-wrap: break-word;
-    width: 57%;
   }
 
+  /* Кому / От — normal flow, обтекают стикер */
   .to-line {
-    position: absolute;
-    top: 57%;
-    left: 63%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 14px;
     font-weight: 600;
     color: #4A2C4D;
-    text-align: left;
+    text-align: right;
+    margin-top: 4px;
     word-wrap: break-word;
   }
 
   .from-line {
-    position: absolute;
-    top: 52%;
-    left: 65%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 14px;
     font-weight: 600;
     color: #4A2C4D;
-    text-align: left;
+    text-align: right;
+    margin-top: 4px;
     word-wrap: break-word;
   }
 
+  /* Категория / Приоритет — normal flow, ниже стикера */
   .category-line {
-    position: absolute;
-    top: 49%;
-    left: 14%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 11px;
     font-weight: 400;
     color: #4A2C4D;
-    text-align: left;
+    margin-top: 6px;
     word-wrap: break-word;
-    width: 35%;
   }
 
   .priority-line {
-    position: absolute;
-    top: 74%;
-    left: 32%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 15px;
     font-weight: 600;
     color: #4A2C4D;
-    text-align: left;
+    margin-top: 4px;
     word-wrap: break-word;
   }
 
+  /* Напомню — внизу по центру (absolute) */
   .reminder {
     position: absolute;
-    top: 78%;
-    left: 13%;
+    bottom: 80px;
+    left: 70px;
+    right: 50px;
     font-family: 'Comfortaa', sans-serif;
     font-size: 20px;
     font-weight: 700;
     color: #C2185B;
     text-align: center;
     word-wrap: break-word;
-    width: 70%;
   }
 
+  /* Кнопка ↻ — absolute, правый нижний угол */
   .refresh-btn {
     position: absolute;
-    top: 86%;
-    left: 47%;
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 26px;
-    font-weight: 400;
-    color: #8B5E83;
-    text-align: center;
-    word-wrap: break-word;
+    bottom: 30px;
+    right: 30px;
     width: 28px;
     height: 28px;
     border-radius: 50%;
     border: none;
     background: rgba(255,255,255,0.6);
+    font-size: 26px;
+    font-family: 'Comfortaa', sans-serif;
+    color: #8B5E83;
     display: flex;
     align-items: center;
     justify-content: center;
     -webkit-app-region: no-drag;
     pointer-events: auto;
     cursor: pointer;
-    flex-shrink: 0;
   }
   .refresh-btn:hover {
     background: rgba(255, 179, 217, 0.7);
@@ -450,11 +434,11 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- Контент — position:absolute, блоки независимо позиционированы -->
+    <!-- v2.0.0: shape-outside — текст обтекает стикер -->
     <div class="content">
+      <div class="sticker-exclusion"></div>
       <span class="header-label">Новая задачка!</span>
       <span class="tag-line" id="tagLine" style="display:none"></span>
-      <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
       <div class="main-task" id="title"></div>
       <div class="subtask" id="description" style="display:none"></div>
       <div class="to-line" id="toLine" style="display:none"></div>
@@ -462,6 +446,7 @@
       <div class="category-line" id="categoryLine" style="display:none"></div>
       <div class="priority-line" id="priorityLine" style="display:none"></div>
       <div class="reminder" id="reminder"></div>
+      <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
     </div>
   </div>
 
