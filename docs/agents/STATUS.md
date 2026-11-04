@@ -21,6 +21,14 @@
 
 ## Последние изменения
 
+- 2026-11-05: **v1.9.1 — layout из редактора v2 (user-customized)**.
+  Пользователь перенастроила позиции/шрифты/размеры через widget-editor.html
+  (drag & drop + resize). Основные изменения: main-task → **Caveat** (был
+  Comfortaa), text-align: center, width: 50% (был max-width: 62%). header-label
+  width: 29%, tag-line width: 36% weight 800, subtask width: 57%, category-line
+  weight 400 width: 35%, reminder font-size 20px width: 70%. refresh-btn →
+  Comfortaa (был Georgia), font-size 26px, без uppercase. @import обновлён:
+  Caveat:wght@400;700 + Comfortaa:wght@400;500;600;700;800.
 - 2026-11-05: **v1.9.0 — layout из редактора виджета (user-customized)**.
   Пользователь настроила все позиции через `widget-editor.html` (drag & drop).
   CSS применён как есть: каждый блок `position: absolute` с `top`/`left` в %.

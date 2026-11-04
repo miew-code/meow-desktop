@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comfortaa:wght@400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Comfortaa:wght@400;500;600;700;800&display=swap');
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -161,7 +161,7 @@
      в скин Shadow. Теперь только статичный стикер из скина. */
 
   /* ─── Контент: position:absolute, блоки независимо позиционированы ─── */
-  /* Позиции настроены через редактор виджета (widget-editor.html) v1.9.0 */
+  /* Позиции настроены через редактор виджета (widget-editor.html) v1.9.1 */
   .content {
     position: absolute;
     inset: 0;
@@ -169,10 +169,19 @@
     pointer-events: none;
   }
 
+  .header-row {
+    position: absolute;
+    top: 13%;
+    left: 40%;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
   .header-label {
     position: absolute;
-    top: 16%;
-    left: 37%;
+    top: 13%;
+    left: 40%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 16px;
     font-weight: 700;
@@ -181,59 +190,61 @@
     word-wrap: break-word;
     border-bottom: 1.5px solid rgba(194,24,91,0.45);
     padding-bottom: 1px;
+    width: 29%;
   }
 
   .tag-line {
     position: absolute;
-    top: 22%;
-    left: 38%;
+    top: 31%;
+    left: 20%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 800;
     color: #8B5E83;
     text-align: left;
     text-transform: uppercase;
     word-wrap: break-word;
+    width: 36%;
   }
 
   .main-task {
     position: absolute;
-    top: 28%;
-    left: 24%;
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
+    top: 18%;
+    left: 22%;
+    font-family: 'Caveat', cursive;
+    font-size: 16px;
     font-weight: 800;
-    color: #4A2C4D;
-    text-align: left;
+    color: #46164b;
+    text-align: center;
     text-transform: uppercase;
     word-wrap: break-word;
     background: rgba(255,179,217,0.55);
     padding: 6px 14px;
     border-radius: 8px;
-    max-width: 62%;
+    width: 50%;
     line-height: 1.25;
   }
 
   .subtask {
     position: absolute;
-    top: 38%;
-    left: 15%;
+    top: 35%;
+    left: 14%;
     font-family: 'Comfortaa', sans-serif;
     font-size: 11px;
     font-weight: 600;
     color: #8B5E83;
     text-align: left;
-    text-transform: uppercase;
     word-wrap: break-word;
+    width: 57%;
   }
 
   .to-line {
     position: absolute;
-    top: 58%;
-    left: 66%;
+    top: 57%;
+    left: 63%;
     font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 600;
     color: #4A2C4D;
     text-align: left;
     word-wrap: break-word;
@@ -241,11 +252,11 @@
 
   .from-line {
     position: absolute;
-    top: 54%;
-    left: 67%;
+    top: 52%;
+    left: 65%;
     font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 600;
     color: #4A2C4D;
     text-align: left;
     word-wrap: break-word;
@@ -253,14 +264,15 @@
 
   .category-line {
     position: absolute;
-    top: 42%;
-    left: 15%;
+    top: 49%;
+    left: 14%;
     font-family: 'Comfortaa', sans-serif;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 400;
     color: #4A2C4D;
     text-align: left;
     word-wrap: break-word;
+    width: 35%;
   }
 
   .priority-line {
@@ -268,9 +280,9 @@
     top: 74%;
     left: 32%;
     font-family: 'Comfortaa', sans-serif;
-    font-size: 14px;
-    font-weight: 800;
-    color: #b8001c;
+    font-size: 15px;
+    font-weight: 600;
+    color: #4A2C4D;
     text-align: left;
     word-wrap: break-word;
   }
@@ -278,25 +290,25 @@
   .reminder {
     position: absolute;
     top: 78%;
-    left: 28%;
+    left: 13%;
     font-family: 'Comfortaa', sans-serif;
-    font-size: 15px;
+    font-size: 20px;
     font-weight: 700;
     color: #C2185B;
     text-align: center;
     word-wrap: break-word;
+    width: 70%;
   }
 
   .refresh-btn {
     position: absolute;
-    top: 84%;
-    left: 45%;
-    font-family: 'Georgia', sans-serif;
-    font-size: 21px;
-    font-weight: 800;
+    top: 86%;
+    left: 47%;
+    font-family: 'Comfortaa', sans-serif;
+    font-size: 26px;
+    font-weight: 400;
     color: #8B5E83;
     text-align: center;
-    text-transform: uppercase;
     word-wrap: break-word;
     width: 28px;
     height: 28px;
