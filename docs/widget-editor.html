@@ -2,34 +2,46 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>мяу — редактор раскладки виджета</title>
+<title>мяу — редактор раскладки виджета v2</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
   body {
     font-family: system-ui, sans-serif;
     background: #1a1a26;
     color: #ddd;
-    padding: 16px;
+    padding: 12px;
     min-height: 100vh;
+    overflow-x: auto;
   }
-  h1 { font-size: 16px; margin-bottom: 12px; }
+  h1 { font-size: 15px; margin-bottom: 8px; color: #ff6ec7; }
+
+  /* Лайаут: сцена слева, превью в центре, панель справа */
   .layout {
     display: grid;
-    grid-template-columns: 530px 1fr;
-    gap: 20px;
+    grid-template-columns: 560px 560px 360px;
+    gap: 12px;
     align-items: start;
   }
-  /* Сцена с виджетом */
-  .stage-wrap {
+  @media (max-width: 1500px) {
+    .layout { grid-template-columns: 560px 360px; }
+    .col-preview { grid-column: 1 / -1; }
+  }
+
+  .col {
     background: #0e0e18;
-    padding: 16px;
+    padding: 12px;
     border-radius: 8px;
   }
-  .stage-label {
-    font-size: 12px;
+  .col-label {
+    font-size: 11px;
     color: #888;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
+
+  /* Сцена с перетаскиваемыми блоками */
   .stage {
     width: 530px;
     height: 500px;
@@ -43,52 +55,87 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    /* Картинка эталона лежит рядом: docs/widget-design-reference.png */
     background: url('widget-design-reference.png') center / 100% 100% no-repeat;
     pointer-events: none;
+    opacity: 0.85;
   }
-  /* Сетка-ориентир */
   .stage-grid {
     position: absolute;
     inset: 0;
     pointer-events: none;
     background-image:
+      linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px);
+    background-size: 50px 50px;
+    display: none;
+  }
+  .stage-grid.fine {
+    background-image:
       linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px);
-    background-size: 50px 50px;
+    background-size: 10px 10px;
   }
+  .stage.show-grid .stage-grid { display: block; }
+  .stage.show-grid-fine .stage-grid.fine { display: block; }
+
+  /* Запретные зоны (декор) */
+  .forbidden {
+    position: absolute;
+    pointer-events: none;
+    border: 1.5px dashed rgba(220, 30, 30, 0.7);
+    background: rgba(220, 30, 30, 0.1);
+    z-index: 5;
+    display: none;
+  }
+  .forbidden::before {
+    content: attr(data-name);
+    position: absolute;
+    top: -14px;
+    left: 0;
+    font-size: 9px;
+    color: #ff8080;
+    background: rgba(0,0,0,0.7);
+    padding: 1px 4px;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+  .stage.show-forbidden .forbidden { display: block; }
+
   /* Перетаскиваемый блок */
   .block {
     position: absolute;
     cursor: move;
     user-select: none;
-    border: 1.5px dashed rgba(255, 220, 100, 0.8);
-    background: rgba(255, 220, 100, 0.08);
+    border: 1.5px solid rgba(255, 220, 100, 0.85);
+    background: rgba(255, 220, 100, 0.12);
     color: #ffd;
-    font-size: 11px;
-    padding: 3px 6px;
+    font-size: 10px;
+    padding: 2px 4px;
     overflow: hidden;
-    min-width: 30px;
-    min-height: 16px;
-    line-height: 1.2;
+    min-width: 20px;
+    min-height: 12px;
+    line-height: 1.15;
+    z-index: 10;
   }
   .block.selected {
     border-color: #ff6ec7;
-    background: rgba(255, 110, 199, 0.18);
+    background: rgba(255, 110, 199, 0.22);
     color: #fff;
     z-index: 100;
+    box-shadow: 0 0 0 1px #ff6ec7, 0 4px 12px rgba(255,110,199,0.4);
   }
   .block .label {
     position: absolute;
-    top: -16px;
+    top: -13px;
     left: 0;
-    font-size: 10px;
+    font-size: 9px;
     color: #ff6ec7;
-    background: rgba(0,0,0,0.7);
+    background: rgba(0,0,0,0.85);
     padding: 1px 4px;
     border-radius: 2px;
     white-space: nowrap;
     pointer-events: none;
+    font-weight: 600;
   }
   .block .handle {
     position: absolute;
@@ -99,68 +146,112 @@
     background: #ff6ec7;
     cursor: nwse-resize;
     border-radius: 2px;
+    border: 1px solid #fff;
   }
+  .block .handle-tl {
+    position: absolute;
+    left: -4px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    background: #ff6ec7;
+    cursor: nwse-resize;
+    border-radius: 2px;
+    border: 1px solid #fff;
+    display: none;
+  }
+  .block.selected .handle-tl { display: block; }
+
+  /* Превью виджета */
+  .preview-frame-wrap {
+    width: 530px;
+    height: 500px;
+    border: 1px solid #333;
+    background: #000;
+    position: relative;
+  }
+  .preview-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+
   /* Панель управления */
-  .panel {
-    background: #0e0e18;
-    padding: 16px;
-    border-radius: 8px;
-  }
-  .panel h2 {
-    font-size: 14px;
-    margin-bottom: 8px;
-    color: #ff6ec7;
-  }
   .controls {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
   .controls button, .controls select {
     background: #2a2a40;
     color: #ddd;
     border: 1px solid #4a4a6a;
-    padding: 6px 12px;
+    padding: 6px 10px;
     border-radius: 4px;
     cursor: pointer;
-    font-size: 12px;
+    font-size: 11px;
+    font-family: inherit;
   }
-  .controls button:hover { background: #3a3a55; }
+  .controls button:hover { background: #3a3a55; border-color: #6a6a8a; }
   .controls button.primary {
     background: #ff6ec7;
     color: #1a1a26;
     border-color: #ff6ec7;
     font-weight: 600;
   }
-  .selected-info {
-    font-size: 12px;
+  .controls button.primary:hover { background: #ff8ad4; }
+  .controls button.danger {
+    background: #5a2030;
+    color: #ffaaaa;
+    border-color: #8a3050;
+  }
+  .controls label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
     color: #aaa;
-    margin-bottom: 12px;
-    min-height: 36px;
-    padding: 8px;
+    cursor: pointer;
+    padding: 6px 8px;
+    background: #2a2a40;
+    border: 1px solid #4a4a6a;
+    border-radius: 4px;
+  }
+  .controls input[type=checkbox] { cursor: pointer; }
+
+  .selected-info {
+    font-size: 11px;
+    color: #aaa;
+    margin-bottom: 10px;
+    min-height: 30px;
+    padding: 6px 8px;
     background: #161620;
     border-radius: 4px;
-    font-family: monospace;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+    border-left: 2px solid #ff6ec7;
   }
   .selected-info b { color: #ff6ec7; }
+
   textarea.css-output {
     width: 100%;
-    height: 320px;
+    height: 280px;
     background: #0a0a14;
     color: #b8f5b8;
     border: 1px solid #333;
     border-radius: 4px;
     padding: 8px;
     font-family: 'JetBrains Mono', 'Consolas', monospace;
-    font-size: 11px;
+    font-size: 10px;
     line-height: 1.5;
     resize: vertical;
   }
+
   .hint {
-    font-size: 11px;
+    font-size: 10px;
     color: #888;
-    margin-top: 8px;
+    margin-top: 6px;
     line-height: 1.5;
   }
   .hint code {
@@ -169,6 +260,8 @@
     border-radius: 2px;
     color: #ffd;
   }
+  .hint b { color: #ff6ec7; }
+
   .toast {
     position: fixed;
     bottom: 16px;
@@ -186,42 +279,104 @@
     z-index: 1000;
   }
   .toast.show { opacity: 1; }
+
+  /* Кнопки переключения тасков */
+  .task-pills {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .task-pills button {
+    background: #2a2a40;
+    color: #aaa;
+    border: 1px solid #4a4a6a;
+    padding: 3px 8px;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 10px;
+    font-family: inherit;
+  }
+  .task-pills button.active {
+    background: #ff6ec7;
+    color: #1a1a26;
+    border-color: #ff6ec7;
+    font-weight: 600;
+  }
 </style>
 </head>
 <body>
-  <h1>🌸 Редактор раскладки виджета — meow-desktop (530×500)</h1>
+  <h1>🌸 Редактор раскладки виджета v2 — meow-desktop (530×500)</h1>
 
   <div class="layout">
-    <div class="stage-wrap">
-      <div class="stage-label">Эталон: docs/widget-design-reference.png · Двигай блоки мышкой, тяни за уголок для ресайза</div>
+    <!-- Колонка 1: сцена с блоками -->
+    <div class="col col-stage">
+      <div class="col-label">Сцена · двигай блоки мышкой, стрелками точно, Shift+стрелка = 10px</div>
       <div class="stage" id="stage">
         <div class="stage-bg"></div>
         <div class="stage-grid"></div>
+        <div class="stage-grid fine"></div>
+        <!-- Запретные зоны добавляются через JS -->
         <!-- Блоки добавляются через JS -->
       </div>
     </div>
 
-    <div class="panel">
-      <h2>Управление</h2>
+    <!-- Колонка 2: превью виджета вживую -->
+    <div class="col col-preview">
+      <div class="col-label">Превью · виджет с твоим CSS вживую</div>
+      <div class="task-pills" id="taskPills"></div>
+      <div class="preview-frame-wrap">
+        <iframe class="preview-frame" id="preview" src="../widget/index.html?task=default"></iframe>
+      </div>
+    </div>
+
+    <!-- Колонка 3: панель управления -->
+    <div class="col col-panel">
+      <div class="col-label">Управление</div>
+
       <div class="controls">
-        <button id="btnReset">Сбросить к эталону</button>
-        <button id="btnApply">Применить к виджету</button>
-        <button id="btnCopy" class="primary">Скопировать CSS</button>
+        <button id="btnReset" title="Вернуть блоки на стартовые позиции">⟲ Сброс</button>
+        <button id="btnUndo" title="Ctrl+Z">↶ Undo</button>
+        <button id="btnRedo" title="Ctrl+Shift+Z">↷ Redo</button>
       </div>
+
+      <div class="controls">
+        <label><input type="checkbox" id="cbGrid" checked> Сетка 50px</label>
+        <label><input type="checkbox" id="cbGridFine"> Сетка 10px</label>
+        <label><input type="checkbox" id="cbForbidden"> Запретные зоны</label>
+      </div>
+
+      <div class="controls">
+        <button id="btnSave">💾 Сохранить</button>
+        <button id="btnLoad">📂 Загрузить</button>
+        <button id="btnCopy" class="primary">📋 Копировать CSS</button>
+        <button id="btnShot">📷 Скриншот</button>
+        <button id="btnDownload">⬇ Скачать .css</button>
+      </div>
+
       <div class="selected-info" id="selInfo">
-        Кликни на блок, чтобы выбрать. Перетаскивай мышкой. Тяни за розовый уголок для ресайза.
+        Кликни на блок. Перетаскивай мышью. Тяни за розовый уголок для ресайза. Стрелки — точно.
       </div>
-      <h2>CSS для widget/index.html</h2>
+
       <textarea class="css-output" id="cssOut" readonly></textarea>
+
       <div class="hint">
-        Как использовать:
-        <br>1. Подвинь блоки так, чтобы они совпадали с текстом на эталоне.
-        <br>2. Нажми <code>Скопировать CSS</code>.
-        <br>3. Вставь в <code>widget/index.html</code> (замени правила для соответствующих классов).
-        <br>4. Проверь через <code>node scripts/check-widget-layout.js</code>.
+        <b>Как пользоваться:</b>
+        <br>1. Двигай блоки так, чтобы они совпали с текстом на эталоне.
+        <br>2. Смотри на <b>превью справа</b> — оно обновляется вживую.
+        <br>3. Переключай mock-таски (над превью), чтобы проверить разные сценарии.
+        <br>4. Когда готова — нажми <code>Копировать CSS</code>.
+        <br>5. Вставь в <code>widget/index.html</code> (замени правила для нужных классов).
+        <br>6. Проверь: <code>node scripts/check-widget-layout.js</code>.
         <br><br>
-        Блоки используют <code>position: absolute</code> с координатами в пикселях. Это специально —
-        так точнее, чем flex/float, и легко править.
+        <b>Горячие клавиши:</b>
+        <br>· <code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> — undo/redo
+        <br>· <code>Shift+стрелки</code> — шаг 10px
+        <br>· <code>Del</code> — вернуть блок на стартовую позицию
+        <br>· <code>Esc</code> — снять выделение
+        <br><br>
+        <b>Запретные зоны</b> — где декор (Shadow, скрепка, дырки, васи-лента).
+        Текст туда класть нельзя. Включи чекбокс, чтобы видеть их.
       </div>
     </div>
   </div>
@@ -229,9 +384,8 @@
   <div class="toast" id="toast"></div>
 
 <script>
-  // Список блоков и их стартовые позиции (в пикселях виджета 530×500).
-  // Синхронизировано с docs/widget-zones.md (целевые зоны из эталона).
-  const BLOCKS = [
+  // ====== Конфигурация блоков (стартовые позиции — из docs/widget-zones.md) ======
+  const BLOCKS_INIT = [
     { id: 'headerLabel', cls: 'header-label', label: '«Новая задачка!»',   text: 'Новая задачка!', x: 210, y: 72,  w: 137, h: 21 },
     { id: 'tagLine',     cls: 'tag-line',     label: '#tag',                text: '#КУХНЯ',         x: 109, y: 157, w: 175, h: 16 },
     { id: 'title',       cls: 'main-task',    label: 'task.title',          text: 'ПОМЫТЬ ПОСУДУ',  x: 131, y: 98,  w: 246, h: 48 },
@@ -244,63 +398,112 @@
     { id: 'refreshBtn',  cls: 'refresh-btn',  label: 'кнопка ↻',            text: '↻',              x: 251, y: 422, w: 27,  h: 26 },
   ]
 
-  // Сохраняем оригинал для Reset
-  const ORIGINAL = BLOCKS.map(b => ({ ...b }))
+  // ====== Запретные зоны (декор — из docs/widget-zones.md) ======
+  const FORBIDDEN = [
+    { name: 'shadow',          x: 382, y: 106, w: 118, h: 144 },
+    { name: 'push_pin',        x: 248, y: 21,  w: 61,  h: 48 },
+    { name: 'paperclip',       x: 418, y: 24,  w: 43,  h: 64 },
+    { name: 'binder_clip',     x: 25,  y: 231, w: 57,  h: 56 },
+    { name: 'washi_tape_left', x: 30,  y: 404, w: 76,  h: 61 },
+    { name: 'washi_tape_right',x: 371, y: 396, w: 107, h: 71 },
+    { name: 'pixel_hearts',    x: 71,  y: 82,  w: 44,  h: 83 },
+    { name: 'holes_row',       x: 106, y: 45,  w: 309, h: 27 },
+  ]
+
+  // ====== Mock-таски для превью ======
+  const TASKS = [
+    { key: 'default', label: 'Дефолт' },
+    { key: 'short',   label: 'Короткая' },
+    { key: 'long',    label: 'Длинная' },
+    { key: 'empty',   label: 'Пустая' },
+    { key: 'paused',  label: 'Пауза' },
+    { key: 'nodue',   label: 'Без дедлайна' },
+  ]
+  let currentTask = 'default'
+
+  // ====== Стили блоков в сцене (чтобы выглядели похоже на виджет) ======
+  const STYLES = {
+    headerLabel: { color: '#C2185B', fontWeight: 700, fontSize: '12px', textDecoration: 'underline' },
+    tagLine:     { color: '#8B5E83', fontWeight: 800, fontSize: '10px', textTransform: 'uppercase' },
+    title:       { color: '#46164b', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', background: 'rgba(255,179,217,0.55)', borderRadius: '4px', textAlign: 'center' },
+    description: { color: '#8B5E83', fontWeight: 600, fontSize: '9px', textTransform: 'uppercase' },
+    categoryLine:{ color: '#4A2C4D', fontWeight: 400, fontSize: '10px' },
+    fromLine:    { color: '#4A2C4D', fontWeight: 600, fontSize: '12px', textAlign: 'right' },
+    toLine:      { color: '#4A2C4D', fontWeight: 600, fontSize: '12px', textAlign: 'right' },
+    priorityLine:{ color: '#4A2C4D', fontWeight: 600, fontSize: '13px' },
+    reminder:    { color: '#C2185B', fontWeight: 700, fontSize: '16px', textAlign: 'center' },
+    refreshBtn:  { color: '#8B5E83', fontWeight: 400, fontSize: '22px', background: 'rgba(255,255,255,0.6)', borderRadius: '50%', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  }
+
+  // ====== Состояние ======
+  let blocks = BLOCKS_INIT.map(b => ({ ...b }))
+  let selected = null
+  let history = []
+  let historyIdx = -1
+  const HISTORY_MAX = 50
 
   const stage = document.getElementById('stage')
   const cssOut = document.getElementById('cssOut')
   const selInfo = document.getElementById('selInfo')
   const toast = document.getElementById('toast')
-  let selected = null
+  const preview = document.getElementById('preview')
 
-  // Стилизация блоков по ролям
-  const STYLES = {
-    headerLabel: { color: '#C2185B', fontWeight: 700, fontSize: '14px', textDecoration: 'underline' },
-    tagLine:     { color: '#8B5E83', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' },
-    title:       { color: '#46164b', fontWeight: 800, fontSize: '13px', textTransform: 'uppercase', background: 'rgba(255,179,217,0.55)', borderRadius: '4px', textAlign: 'center' },
-    description: { color: '#8B5E83', fontWeight: 600, fontSize: '10px', textTransform: 'uppercase' },
-    categoryLine:{ color: '#4A2C4D', fontWeight: 400, fontSize: '11px' },
-    fromLine:    { color: '#4A2C4D', fontWeight: 600, fontSize: '13px', textAlign: 'right' },
-    toLine:      { color: '#4A2C4D', fontWeight: 600, fontSize: '13px', textAlign: 'right' },
-    priorityLine:{ color: '#4A2C4D', fontWeight: 600, fontSize: '14px' },
-    reminder:    { color: '#C2185B', fontWeight: 700, fontSize: '18px', textAlign: 'center' },
-    refreshBtn:  { color: '#8B5E83', fontWeight: 400, fontSize: '24px', background: 'rgba(255,255,255,0.6)', borderRadius: '50%', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  // ====== Запретные зоны ======
+  function renderForbidden() {
+    stage.querySelectorAll('.forbidden').forEach(el => el.remove())
+    for (const f of FORBIDDEN) {
+      const el = document.createElement('div')
+      el.className = 'forbidden'
+      el.dataset.name = f.name
+      el.style.left = f.x + 'px'
+      el.style.top = f.y + 'px'
+      el.style.width = f.w + 'px'
+      el.style.height = f.h + 'px'
+      stage.appendChild(el)
+    }
   }
 
+  // ====== Блоки ======
   function renderBlocks() {
-    // Удаляем старые блоки
     stage.querySelectorAll('.block').forEach(el => el.remove())
-    for (const b of BLOCKS) {
+    for (const b of blocks) {
       const el = document.createElement('div')
       el.className = 'block'
       el.dataset.id = b.id
-      el.style.left = b.x + 'px'
-      el.style.top = b.y + 'px'
-      el.style.width = b.w + 'px'
-      el.style.height = b.h + 'px'
-      const st = STYLES[b.id] || {}
-      Object.assign(el.style, st)
+      applyBlockStyle(el, b)
       el.innerHTML = `
         <span class="label">${b.label}</span>
         ${b.text}
         <div class="handle"></div>
+        <div class="handle-tl"></div>
       `
       stage.appendChild(el)
       attachDrag(el, b)
     }
     updateCss()
+    updatePreview()
+  }
+
+  function applyBlockStyle(el, b) {
+    el.style.left = b.x + 'px'
+    el.style.top = b.y + 'px'
+    el.style.width = b.w + 'px'
+    el.style.height = b.h + 'px'
+    const st = STYLES[b.id] || {}
+    Object.assign(el.style, st)
   }
 
   function attachDrag(el, block) {
-    let mode = null // 'move' | 'resize'
+    let mode = null
     let startX, startY, origX, origY, origW, origH
 
     el.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
       selectBlock(block.id)
-      const isHandle = e.target.classList.contains('handle')
-      mode = isHandle ? 'resize' : 'move'
+      const isHandle = e.target.classList.contains('handle') || e.target.classList.contains('handle-tl')
+      const isTL = e.target.classList.contains('handle-tl')
+      mode = isHandle ? (isTL ? 'resize-tl' : 'resize-br') : 'move'
       startX = e.clientX
       startY = e.clientY
       origX = block.x
@@ -314,12 +517,20 @@
         if (mode === 'move') {
           block.x = Math.max(0, Math.min(530 - block.w, origX + dx))
           block.y = Math.max(0, Math.min(500 - block.h, origY + dy))
-        } else if (mode === 'resize') {
+        } else if (mode === 'resize-br') {
           block.w = Math.max(20, origW + dx)
-          block.h = Math.max(14, origH + dy)
-          // Не вылезать за stage
+          block.h = Math.max(12, origH + dy)
           if (block.x + block.w > 530) block.w = 530 - block.x
           if (block.y + block.h > 500) block.h = 500 - block.y
+        } else if (mode === 'resize-tl') {
+          const newW = Math.max(20, origW - dx)
+          const newH = Math.max(12, origH - dy)
+          block.x = Math.max(0, origX + (origW - newW))
+          block.y = Math.max(0, origY + (origH - newH))
+          block.w = newW
+          block.h = newH
+          if (block.x + block.w > 530) block.x = 530 - block.w
+          if (block.y + block.h > 500) block.y = 500 - block.h
         }
         el.style.left = block.x + 'px'
         el.style.top = block.y + 'px'
@@ -331,6 +542,9 @@
       function onUp() {
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
+        if (mode === 'move' || mode === 'resize-br' || mode === 'resize-tl') {
+          pushHistory()
+        }
         mode = null
       }
       document.addEventListener('mousemove', onMove)
@@ -339,7 +553,7 @@
   }
 
   function selectBlock(id) {
-    selected = BLOCKS.find(b => b.id === id)
+    selected = blocks.find(b => b.id === id) || null
     document.querySelectorAll('.block').forEach(el => {
       el.classList.toggle('selected', el.dataset.id === id)
     })
@@ -348,20 +562,48 @@
 
   function updateSelInfo() {
     if (!selected) {
-      selInfo.innerHTML = 'Кликни на блок, чтобы выбрать. Перетаскивай мышкой. Тяни за розовый уголок для ресайза.'
+      selInfo.innerHTML = 'Кликни на блок. Перетаскивай мышью. Тяни за розовый уголок для ресайза. Стрелки — точно.'
       return
     }
     selInfo.innerHTML = `<b>${selected.label}</b> (.${selected.cls})<br>` +
       `top: ${selected.y}px · left: ${selected.x}px · width: ${selected.w}px · height: ${selected.h}px`
   }
 
+  // ====== История (undo/redo) ======
+  function snapshot() {
+    return blocks.map(b => ({ ...b }))
+  }
+  function pushHistory() {
+    // Обрезаем future
+    history = history.slice(0, historyIdx + 1)
+    history.push(snapshot())
+    if (history.length > HISTORY_MAX) history.shift()
+    historyIdx = history.length - 1
+  }
+  function undo() {
+    if (historyIdx <= 0) return
+    historyIdx--
+    blocks = history[historyIdx].map(b => ({ ...b }))
+    selected = null
+    renderBlocks()
+    showToast('↶ Undo')
+  }
+  function redo() {
+    if (historyIdx >= history.length - 1) return
+    historyIdx++
+    blocks = history[historyIdx].map(b => ({ ...b }))
+    selected = null
+    renderBlocks()
+    showToast('↷ Redo')
+  }
+
+  // ====== CSS-вывод ======
   function updateCss() {
-    // Генерируем CSS-блок для widget/index.html
     const lines = []
     lines.push('/* === Сгенерировано в редакторе раскладки виджета ===')
     lines.push('   Скопируй нужные правила в widget/index.html */')
     lines.push('')
-    for (const b of BLOCKS) {
+    for (const b of blocks) {
       lines.push(`.${b.cls} {`)
       lines.push(`  position: absolute;`)
       lines.push(`  top: ${b.y}px;`)
@@ -376,50 +618,171 @@
     cssOut.value = lines.join('\n')
   }
 
-  // Сброс к эталону
-  document.getElementById('btnReset').onclick = () => {
-    BLOCKS.forEach((b, i) => Object.assign(b, ORIGINAL[i]))
-    selected = null
-    renderBlocks()
-    showToast('Сброшено к эталонным позициям')
-  }
-
-  // Применить к виджету — открывает widget/index.html?task=long в новой вкладке
-  document.getElementById('btnApply').onclick = () => {
-    window.open('index.html?task=long', '_blank')
-    showToast('Открыл виджет с тестовым таском (CSS нужно вставить вручную)')
-  }
-
-  // Скопировать CSS
-  document.getElementById('btnCopy').onclick = async () => {
+  // ====== Превью виджета вживую ======
+  function updatePreview() {
+    // Инжектим CSS в iframe превью
     try {
-      await navigator.clipboard.writeText(cssOut.value)
-      showToast('CSS скопирован в буфер обмена ✓')
+      const doc = preview.contentDocument
+      if (!doc) return
+      // Удаляем старый инжект
+      const old = doc.getElementById('editor-injected')
+      if (old) old.remove()
+      // Создаём <style> с нашими правилами
+      const style = doc.createElement('style')
+      style.id = 'editor-injected'
+      const rules = []
+      for (const b of blocks) {
+        rules.push(`.${b.cls} {
+          position: absolute !important;
+          top: ${b.y}px !important;
+          left: ${b.x}px !important;
+          width: ${b.w}px !important;
+          ${b.id === 'refreshBtn' ? `height: ${b.h}px !important;` : ''}
+        }`)
+      }
+      // Также убираем sticker-exclusion (он мешает при position:absolute)
+      rules.push(`.sticker-exclusion { display: none !important; }`)
+      rules.push(`.content { padding: 0 !important; }`)
+      style.textContent = rules.join('\n')
+      doc.head.appendChild(style)
     } catch (e) {
-      // Fallback для старых браузеров
-      cssOut.select()
-      document.execCommand('copy')
-      showToast('CSS скопирован (fallback) ✓')
+      // iframe ещё не загружен — игнорируем
     }
   }
 
+  // ====== Toast ======
   function showToast(msg) {
     toast.textContent = msg
     toast.classList.add('show')
-    setTimeout(() => toast.classList.remove('show'), 1800)
+    setTimeout(() => toast.classList.remove('show'), 1500)
   }
 
-  // Клик вне блока — снять выделение
+  // ====== Кнопки ======
+  document.getElementById('btnReset').onclick = () => {
+    blocks = BLOCKS_INIT.map(b => ({ ...b }))
+    selected = null
+    renderBlocks()
+    pushHistory()
+    showToast('⟲ Сброс к эталону')
+  }
+  document.getElementById('btnUndo').onclick = undo
+  document.getElementById('btnRedo').onclick = redo
+
+  document.getElementById('btnSave').onclick = () => {
+    try {
+      localStorage.setItem('meow-widget-layout', JSON.stringify(blocks))
+      showToast('💾 Позиции сохранены')
+    } catch (e) {
+      showToast('✗ Не удалось сохранить')
+    }
+  }
+  document.getElementById('btnLoad').onclick = () => {
+    try {
+      const saved = localStorage.getItem('meow-widget-layout')
+      if (!saved) { showToast('Нет сохранённых позиций'); return }
+      blocks = JSON.parse(saved)
+      selected = null
+      renderBlocks()
+      pushHistory()
+      showToast('📂 Позиции загружены')
+    } catch (e) {
+      showToast('✗ Не удалось загрузить')
+    }
+  }
+
+  document.getElementById('btnCopy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(cssOut.value)
+      showToast('📋 CSS скопирован ✓')
+    } catch (e) {
+      cssOut.select()
+      document.execCommand('copy')
+      showToast('📋 CSS скопирован ✓')
+    }
+  }
+
+  document.getElementById('btnDownload').onclick = () => {
+    const blob = new Blob([cssOut.value], { type: 'text/css' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'widget-layout.css'
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast('⬇ CSS файл скачан')
+  }
+
+  document.getElementById('btnShot').onclick = async () => {
+    // Используем canvas: рисуем фон-эталон + блоки
+    const canvas = document.createElement('canvas')
+    canvas.width = 530 * 2
+    canvas.height = 500 * 2
+    const ctx = canvas.getContext('2d')
+    ctx.scale(2, 2)
+    // Загружаем эталон
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, 530, 500)
+      // Рисуем блоки
+      ctx.lineWidth = 1.5
+      for (const b of blocks) {
+        ctx.strokeStyle = '#ff6ec7'
+        ctx.fillStyle = 'rgba(255, 110, 199, 0.18)'
+        ctx.fillRect(b.x, b.y, b.w, b.h)
+        ctx.strokeRect(b.x, b.y, b.w, b.h)
+        // Подпись
+        ctx.fillStyle = 'rgba(0,0,0,0.85)'
+        ctx.fillRect(b.x, b.y - 12, ctx.measureText(b.label).width + 8, 12)
+        ctx.fillStyle = '#ff6ec7'
+        ctx.font = '9px sans-serif'
+        ctx.fillText(b.label, b.x + 2, b.y - 3)
+      }
+      // Скачиваем
+      canvas.toBlob((blob) => {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = 'widget-layout-' + Date.now() + '.png'
+        a.click()
+        URL.revokeObjectURL(url)
+        showToast('📷 Скриншот скачан')
+      })
+    }
+    img.src = 'widget-design-reference.png'
+  }
+
+  // ====== Чекбоксы ======
+  document.getElementById('cbGrid').onchange = (e) => {
+    stage.classList.toggle('show-grid', e.target.checked)
+  }
+  document.getElementById('cbGridFine').onchange = (e) => {
+    stage.classList.toggle('show-grid-fine', e.target.checked)
+  }
+  document.getElementById('cbForbidden').onchange = (e) => {
+    stage.classList.toggle('show-forbidden', e.target.checked)
+  }
+  // Стартовые состояния
+  stage.classList.add('show-grid')
+
+  // ====== Клик вне блока — снять выделение ======
   stage.addEventListener('mousedown', (e) => {
-    if (e.target === stage || e.target.classList.contains('stage-bg') || e.target.classList.contains('stage-grid')) {
+    if (e.target === stage || e.target.classList.contains('stage-bg') ||
+        e.target.classList.contains('stage-grid') || e.target.classList.contains('forbidden')) {
       selected = null
       document.querySelectorAll('.block').forEach(el => el.classList.remove('selected'))
       updateSelInfo()
     }
   })
 
-  // Стрелки для точной настройки выбранного блока
+  // ====== Стрелки и горячие клавиши ======
   document.addEventListener('keydown', (e) => {
+    // Ctrl+Z / Ctrl+Shift+Z
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault()
+      if (e.shiftKey) redo(); else undo()
+      return
+    }
     if (!selected) return
     const step = e.shiftKey ? 10 : 1
     let moved = false
@@ -427,6 +790,20 @@
     if (e.key === 'ArrowRight') { selected.x = Math.min(530 - selected.w, selected.x + step); moved = true }
     if (e.key === 'ArrowUp')    { selected.y = Math.max(0, selected.y - step); moved = true }
     if (e.key === 'ArrowDown')  { selected.y = Math.min(500 - selected.h, selected.y + step); moved = true }
+    if (e.key === 'Delete') {
+      // Вернуть на стартовую позицию
+      const orig = BLOCKS_INIT.find(b => b.id === selected.id)
+      if (orig) {
+        Object.assign(selected, orig)
+        moved = true
+      }
+    }
+    if (e.key === 'Escape') {
+      selected = null
+      document.querySelectorAll('.block').forEach(el => el.classList.remove('selected'))
+      updateSelInfo()
+      return
+    }
     if (moved) {
       e.preventDefault()
       const el = stage.querySelector(`.block[data-id="${selected.id}"]`)
@@ -434,10 +811,34 @@
       el.style.top = selected.y + 'px'
       updateCss()
       updateSelInfo()
+      updatePreview()
     }
   })
 
+  // ====== Pills переключения тасков ======
+  const pillsContainer = document.getElementById('taskPills')
+  for (const t of TASKS) {
+    const btn = document.createElement('button')
+    btn.textContent = t.label
+    btn.dataset.key = t.key
+    if (t.key === currentTask) btn.classList.add('active')
+    btn.onclick = () => {
+      currentTask = t.key
+      pillsContainer.querySelectorAll('button').forEach(b => b.classList.remove('active'))
+      btn.classList.add('active')
+      preview.src = '../widget/index.html?task=' + t.key
+      // После загрузки iframe — переинжектим CSS
+      preview.onload = () => updatePreview()
+    }
+    pillsContainer.appendChild(btn)
+  }
+
+  // ====== Инициализация ======
+  renderForbidden()
   renderBlocks()
+  pushHistory()
+  // Подождём загрузки iframe превью, потом инжектим CSS
+  preview.onload = () => updatePreview()
 </script>
 </body>
 </html>
