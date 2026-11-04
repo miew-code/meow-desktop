@@ -1,4 +1,5 @@
 node_modules/
 dist/
-*.exe
-*.lnk
+download/
+*.log
+.DS_Store

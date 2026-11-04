@@ -7,7 +7,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win portable",
+    "check:widget": "node scripts/check-widget-layout.js"
   },
   "build": {
     "appId": "ru.miew.meow",
@@ -36,7 +37,8 @@
   },
   "devDependencies": {
     "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron-builder": "^25.0.0",
+    "playwright": "^1.49.0"
   },
   "dependencies": {
     "auto-launch": "^5.0.6"
