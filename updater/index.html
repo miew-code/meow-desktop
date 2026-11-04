@@ -87,7 +87,11 @@
         : `скачано ${mb(d.received)}…`
     } else if (d.stage === 'install') {
       bar.style.width = '100%'
-      status.textContent = 'устанавливаю…'
+      if (d.retry) {
+        status.textContent = `файл занят, пробую ещё раз — попытка ${d.retry.attempt} из ${d.retry.max}…`
+      } else {
+        status.textContent = 'устанавливаю…'
+      }
     } else if (d.stage === 'done') {
       bar.style.width = '100%'
       status.textContent = 'готово! перезапускаюсь…'

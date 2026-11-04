@@ -481,14 +481,19 @@ async function runUpdate(info) {
     const oldPath = exePath + '.old'
     try { fs.unlinkSync(oldPath) } catch {}
 
-    // rename может миг занять чужой процесс (антивирус сканирует свежескачанный
-    // файл, индексатор поиска, вторая копия) — Windows отдаёт EBUSY/EPERM.
-    // Ретраим с растущей задержкой; старый файл при этом никто не трогает.
-    await renameWithRetry(exePath, oldPath, 'подменить рабочий exe')
+    // rename может занять чужой процесс (антивирус сканирует свежескачанный
+    // файл ~минуту, индексатор поиска, вторая копия) — Windows отдаёт EBUSY/EPERM.
+    // renameWithRetry крутит ~78 секунд с экспоненциальным backoff'ом;
+    // onProgress пушит в окно «попытка N из M», чтобы пользователь видел,
+    // что процесс жив, а не завис.
+    const onRetryProgress = ({ attempt, max }) => {
+      send({ stage: 'install', retry: { attempt, max } })
+    }
+    await renameWithRetry(exePath, oldPath, 'подменить рабочий exe', onRetryProgress)
 
     try {
       try {
-        await renameWithRetry(tmpPath, exePath, 'установить скачанный exe')
+        await renameWithRetry(tmpPath, exePath, 'установить скачанный exe', onRetryProgress)
       } catch {
         fs.copyFileSync(tmpPath, exePath) // а если нет — копируем
       }
@@ -528,24 +533,33 @@ ipcMain.on('update:cancel', () => {
 
 // rename с ретраями: EBUSY/EPERM от Windows — почти всегда временное
 // чужая блокировка (антивирус, индексатор, «умная» лента Explorer).
-async function renameWithRetry(src, dst, what) {
-  const MAX = 6
+// Экспоненциальный backoff: первые попытки частые (короткая блокировка),
+// потом длиннее — антивирус может сканировать свежескачанный exe 10-30 секунд.
+// Суммарно ~78 секунд — переживает типичный scan. onProgress (если есть) дёргается
+// перед каждой задержкой, чтобы верхний слой показал «попытка N из M».
+async function renameWithRetry(src, dst, what, onProgress) {
+  const delays = [500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000]
   let lastErr = null
-  for (let i = 1; i <= MAX; i++) {
+  for (let i = 0; i <= delays.length; i++) {
     try {
       fs.renameSync(src, dst)
       return
     } catch (e) {
       lastErr = e
-      if (i === MAX) break
-      await new Promise((res) => setTimeout(res, 250 * i))
+      const code = String((e && e.code) || '')
+      // Ретраим только EBUSY/EPERM. ENOENT и прочее — повторять бессмысленно.
+      if (code !== 'EBUSY' && code !== 'EPERM') break
+      if (i === delays.length) break // последняя попытка была — дальше не ждём
+      if (onProgress) onProgress({ attempt: i + 1, max: delays.length + 1, waitMs: delays[i] })
+      await new Promise((res) => setTimeout(res, delays[i]))
     }
   }
   const code = String((lastErr && lastErr.code) || '')
   const err = new Error(
     (code === 'EBUSY' || code === 'EPERM')
-      ? 'не удалось ' + what + ': файл на мгновение занят другим процессом ' +
-        '(антивирус проверяет файл) — попробуй ещё раз через минуту'
+      ? 'не удалось ' + what + ': файл слишком долго занят другим процессом ' +
+        '(антивирус ~минуту проверял и не отпустил). Закрой другие копии ' +
+        'приложения / добавь папку мяу в исключения антивируса и попробуй ещё раз'
       : 'не удалось ' + what + ': ' + String((lastErr && lastErr.message) || lastErr)
   )
   err.code = code
