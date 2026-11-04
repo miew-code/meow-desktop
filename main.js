@@ -795,7 +795,7 @@ function createWidget(taskId, initialTask) {
   // B5: позиция со сдвигом, чтобы виджеты не стакались в одной точке
   const offset = (widgetWindows.size % 8) * 40
   const widget = new BrowserWindow({
-    width: 470,
+    width: 530,
     height: 500,
     minWidth: 350,
     minHeight: 420,
