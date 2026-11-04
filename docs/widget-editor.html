@@ -6,10 +6,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Comfortaa:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<!-- Эталонная картинка встроена как base64 — работает оффлайн через file://
-     (Chrome блокирует внешние картинки в file:// документах).
-     Регенерируется скриптом scripts/embed-reference-image.py -->
-<script src="reference-image.js"></script>
+<!-- Картинки (пустая подложка + ёжик) встроены как base64 — работает оффлайн.
+     Регенерируется скриптом scripts/embed-reference-images.py -->
+<script src="reference-images.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -61,11 +60,55 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    /* Картинка ставится через CSS-переменную --ref-image из JS (см. ниже).
-       Так работает оффлайн через file:// (Chrome блокирует внешние URL). */
-    background: var(--ref-image, none) center / 100% 100% no-repeat;
+    /* ПУСТАЯ подложка (без текста) — ставится через CSS-переменную --template-image. */
+    background: var(--template-image, none) center / 100% 100% no-repeat;
     pointer-events: none;
-    opacity: 0.85;
+    opacity: 0.95;
+  }
+  /* Стикер ёжика в сцене — перетаскивается как обычный блок */
+  .stage .shadow-sticker {
+    position: absolute;
+    cursor: move;
+    user-select: none;
+    border: 1.5px dashed rgba(110, 199, 255, 0.9);
+    background: rgba(110, 199, 255, 0.12);
+    z-index: 8;
+    overflow: hidden;
+  }
+  .stage .shadow-sticker img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    opacity: 0.95;
+  }
+  .stage .shadow-sticker.selected {
+    border-color: #ff6ec7;
+    box-shadow: 0 0 0 1px #ff6ec7;
+  }
+  .stage .shadow-sticker .handle {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 10px;
+    height: 10px;
+    background: #ff6ec7;
+    cursor: nwse-resize;
+    border-radius: 2px;
+    border: 1px solid #fff;
+  }
+  .stage .shadow-sticker .label {
+    position: absolute;
+    top: -13px;
+    left: 0;
+    font-size: 9px;
+    color: #6ec7ff;
+    background: rgba(0,0,0,0.85);
+    padding: 1px 4px;
+    border-radius: 2px;
+    white-space: nowrap;
+    pointer-events: none;
+    font-weight: 600;
   }
   .stage-grid {
     position: absolute;
@@ -187,8 +230,19 @@
     width: 100%;
     height: 100%;
     position: relative;
-    background: var(--ref-image, none) center / 100% 100% no-repeat;
+    background: var(--template-image, none) center / 100% 100% no-repeat;
     overflow: hidden;
+  }
+  /* Стикер ёжика в превью */
+  .preview-shadow-sticker {
+    position: absolute;
+    pointer-events: none;
+    z-index: 6;
+  }
+  .preview-shadow-sticker img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
   .preview-content {
     position: absolute;
@@ -413,6 +467,9 @@
       <div class="task-pills" id="taskPills"></div>
       <div class="preview-stage" id="previewStage">
         <div class="preview-widget">
+          <div class="preview-shadow-sticker" id="p_shadowSticker">
+            <img id="p_shadowImg" alt="">
+          </div>
           <div class="preview-content" id="previewContent">
             <span class="header-label" id="p_headerLabel">Новая задачка!</span>
             <span class="tag-line" id="p_tagLine">#кухня</span>
@@ -494,6 +551,11 @@
     { id: 'reminder',    cls: 'reminder',     label: 'Напомню…',            text: 'Напомню через 5 минут!', x: 120, y: 380, w: 271, h: 26 },
     { id: 'refreshBtn',  cls: 'refresh-btn',  label: 'кнопка ↻',            text: '↻',              x: 251, y: 422, w: 27,  h: 26 },
   ]
+
+  // Стикер ёжика — отдельный перетаскиваемый блок (не входит в BLOCKS_INIT,
+  // потому что у него свой рендер: <img> вместо текста).
+  // Стартовая позиция: правый верхний угол, как в эталоне.
+  const SHADOW_INIT = { x: 382, y: 106, w: 118, h: 144 }
 
   // ====== Запретные зоны (декор — из docs/widget-zones.md) ======
   const FORBIDDEN = [
@@ -579,7 +641,8 @@
   }
 
   let blocks = BLOCKS_INIT.map(b => ({ ...b }))
-  let selected = null
+  let shadow = { ...SHADOW_INIT }  // ёжик — отдельный блок
+  let selected = null  // может быть block или 'shadow'
   let history = []
   let historyIdx = -1
   const HISTORY_MAX = 50
@@ -620,8 +683,83 @@
       stage.appendChild(el)
       attachDrag(el, b)
     }
+    renderShadowSticker()
     updateCss()
     updatePreview()
+  }
+
+  // Рендер ёжика в сцене
+  function renderShadowSticker() {
+    let el = stage.querySelector('.shadow-sticker')
+    if (!el) {
+      el = document.createElement('div')
+      el.className = 'shadow-sticker'
+      el.dataset.id = 'shadow'
+      el.innerHTML = `
+        <span class="label">ёжик Shadow</span>
+        <img src="${window.MEOW_SHADOW_IMAGE || ''}" alt="Shadow">
+        <div class="handle"></div>
+      `
+      stage.appendChild(el)
+      attachShadowDrag(el)
+    }
+    el.style.left = shadow.x + 'px'
+    el.style.top = shadow.y + 'px'
+    el.style.width = shadow.w + 'px'
+    el.style.height = shadow.h + 'px'
+  }
+
+  // Drag для ёжика
+  function attachShadowDrag(el) {
+    let mode = null
+    let startX, startY, origX, origY, origW, origH
+
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      selectShadow()
+      const isHandle = e.target.classList.contains('handle')
+      mode = isHandle ? 'resize' : 'move'
+      startX = e.clientX
+      startY = e.clientY
+      origX = shadow.x; origY = shadow.y; origW = shadow.w; origH = shadow.h
+
+      function onMove(ev) {
+        const dx = ev.clientX - startX
+        const dy = ev.clientY - startY
+        if (mode === 'move') {
+          shadow.x = Math.max(0, Math.min(530 - shadow.w, origX + dx))
+          shadow.y = Math.max(0, Math.min(500 - shadow.h, origY + dy))
+        } else if (mode === 'resize') {
+          shadow.w = Math.max(30, origW + dx)
+          shadow.h = Math.max(30, origH + dy)
+          if (shadow.x + shadow.w > 530) shadow.w = 530 - shadow.x
+          if (shadow.y + shadow.h > 500) shadow.h = 500 - shadow.y
+        }
+        el.style.left = shadow.x + 'px'
+        el.style.top = shadow.y + 'px'
+        el.style.width = shadow.w + 'px'
+        el.style.height = shadow.h + 'px'
+        updateCss()
+        updateSelInfo()
+        updatePreview()
+      }
+      function onUp() {
+        document.removeEventListener('mousemove', onMove)
+        document.removeEventListener('mouseup', onUp)
+        if (mode) pushHistory()
+        mode = null
+      }
+      document.addEventListener('mousemove', onMove)
+      document.addEventListener('mouseup', onUp)
+    })
+  }
+
+  function selectShadow() {
+    selected = 'shadow'
+    document.querySelectorAll('.block').forEach(el => el.classList.remove('selected'))
+    document.querySelector('.shadow-sticker')?.classList.add('selected')
+    updateSelInfo()
   }
 
   function applyBlockStyle(el, b) {
@@ -701,7 +839,12 @@
 
   function updateSelInfo() {
     if (!selected) {
-      selInfo.innerHTML = 'Кликни на блок. Перетаскивай мышью. Тяни за розовый уголок для ресайза. Стрелки — точно.'
+      selInfo.innerHTML = 'Кликни на блок или ёжика. Перетаскивай мышью. Тяни за розовый уголок для ресайза.'
+      return
+    }
+    if (selected === 'shadow') {
+      selInfo.innerHTML = `<b>ёжик Shadow</b> (sticker)<br>` +
+        `top: ${shadow.y}px · left: ${shadow.x}px · width: ${shadow.w}px · height: ${shadow.h}px`
       return
     }
     selInfo.innerHTML = `<b>${selected.label}</b> (.${selected.cls})<br>` +
@@ -709,7 +852,7 @@
   }
 
   function snapshot() {
-    return blocks.map(b => ({ ...b }))
+    return { blocks: blocks.map(b => ({ ...b })), shadow: { ...shadow } }
   }
   function pushHistory() {
     history = history.slice(0, historyIdx + 1)
@@ -720,7 +863,9 @@
   function undo() {
     if (historyIdx <= 0) return
     historyIdx--
-    blocks = history[historyIdx].map(b => ({ ...b }))
+    const s = history[historyIdx]
+    blocks = s.blocks.map(b => ({ ...b }))
+    shadow = { ...s.shadow }
     selected = null
     renderBlocks()
     showToast('↶ Undo')
@@ -728,7 +873,9 @@
   function redo() {
     if (historyIdx >= history.length - 1) return
     historyIdx++
-    blocks = history[historyIdx].map(b => ({ ...b }))
+    const s = history[historyIdx]
+    blocks = s.blocks.map(b => ({ ...b }))
+    shadow = { ...s.shadow }
     selected = null
     renderBlocks()
     showToast('↷ Redo')
@@ -739,6 +886,19 @@
     lines.push('/* === Сгенерировано в редакторе раскладки виджета ===')
     lines.push('   Скопируй нужные правила в widget/index.html */')
     lines.push('')
+    // CSS для ёжика (если двигал)
+    if (shadow.x !== SHADOW_INIT.x || shadow.y !== SHADOW_INIT.y ||
+        shadow.w !== SHADOW_INIT.w || shadow.h !== SHADOW_INIT.h) {
+      lines.push('/* ёжик Shadow — стикер в правом верхнем углу */')
+      lines.push('.shadow-sticker {')
+      lines.push(`  position: absolute;`)
+      lines.push(`  top: ${shadow.y}px;`)
+      lines.push(`  left: ${shadow.x}px;`)
+      lines.push(`  width: ${shadow.w}px;`)
+      lines.push(`  height: ${shadow.h}px;`)
+      lines.push(`}`)
+      lines.push('')
+    }
     for (const b of blocks) {
       lines.push(`.${b.cls} {`)
       lines.push(`  position: absolute;`)
@@ -756,7 +916,19 @@
 
   // ====== Превью: инжектим position:absolute CSS прямо в div превью ======
   function updatePreview() {
-    // Снимаем старые inline-стили (top/left/width/height)
+    // Двигаем ёжика в превью
+    const shadowEl = document.getElementById('p_shadowSticker')
+    const shadowImg = document.getElementById('p_shadowImg')
+    if (shadowEl) {
+      shadowEl.style.left = shadow.x + 'px'
+      shadowEl.style.top = shadow.y + 'px'
+      shadowEl.style.width = shadow.w + 'px'
+      shadowEl.style.height = shadow.h + 'px'
+    }
+    if (shadowImg && window.MEOW_SHADOW_IMAGE) {
+      shadowImg.src = window.MEOW_SHADOW_IMAGE
+    }
+    // Двигаем текстовые блоки
     for (const b of blocks) {
       const el = document.getElementById('p_' + b.id)
       if (!el) continue
@@ -807,6 +979,7 @@
   // ====== Кнопки ======
   document.getElementById('btnReset').onclick = () => {
     blocks = BLOCKS_INIT.map(b => ({ ...b }))
+    shadow = { ...SHADOW_INIT }
     selected = null
     renderBlocks()
     pushHistory()
@@ -817,7 +990,7 @@
 
   document.getElementById('btnSave').onclick = () => {
     try {
-      localStorage.setItem('meow-widget-layout', JSON.stringify(blocks))
+      localStorage.setItem('meow-widget-layout', JSON.stringify({ blocks, shadow }))
       showToast('💾 Позиции сохранены')
     } catch (e) {
       showToast('✗ Не удалось сохранить')
@@ -827,7 +1000,10 @@
     try {
       const saved = localStorage.getItem('meow-widget-layout')
       if (!saved) { showToast('Нет сохранённых позиций'); return }
-      blocks = JSON.parse(saved)
+      const parsed = JSON.parse(saved)
+      // Совместимость со старым форматом (без shadow)
+      blocks = (parsed.blocks || parsed).map(b => ({ ...b }))
+      shadow = parsed.shadow ? { ...parsed.shadow } : { ...SHADOW_INIT }
       selected = null
       renderBlocks()
       pushHistory()
@@ -892,7 +1068,7 @@
         showToast('📷 Скриншот скачан')
       })
     }
-    img.src = window.MEOW_REFERENCE_IMAGE || 'widget-design-reference.png'
+    img.src = window.MEOW_TEMPLATE_IMAGE || 'widget-blank-template.png'
   }
 
   document.getElementById('cbGrid').onchange = (e) => {
@@ -972,8 +1148,8 @@
   // ====== Инициализация ======
   // Подставляем встроенную base64-картинку в CSS-переменную.
   // Так работает оффлайн через file:// (Chrome блокирует url('file.png')).
-  if (window.MEOW_REFERENCE_IMAGE) {
-    document.documentElement.style.setProperty('--ref-image', `url("${window.MEOW_REFERENCE_IMAGE}")`)
+  if (window.MEOW_TEMPLATE_IMAGE) {
+    document.documentElement.style.setProperty('--template-image', `url("${window.MEOW_TEMPLATE_IMAGE}")`)
   }
   renderForbidden()
   renderBlocks()
