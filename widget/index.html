@@ -192,133 +192,76 @@
   }
 
   /* Заголовок + тег — inline, на одной строке */
-  .header-label {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 16px;
-    font-weight: 700;
-    color: #C2185B;
-    border-bottom: 1.5px solid rgba(194,24,91,0.45);
-    padding-bottom: 1px;
-    display: inline;
-  }
+.header-label {
+  position: absolute;
+  top: 75px;
+  left: 210px;
+  width: 137px;
+}
 
-  .tag-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 12px;
-    font-weight: 800;
-    color: #8B5E83;
-    text-transform: uppercase;
-    display: inline;
-    margin-left: 14px;
-  }
+.tag-line {
+  position: absolute;
+  top: 166px;
+  left: 135px;
+  width: 242px;
+}
 
-  /* Главная задача — inline-block, обтекает стикер */
-  .main-task {
-    font-family: 'Caveat', cursive;
-    font-size: 16px;
-    font-weight: 800;
-    color: #46164b;
-    text-align: center;
-    text-transform: uppercase;
-    background: rgba(255,179,217,0.55);
-    padding: 6px 14px;
-    border-radius: 8px;
-    display: inline-block;
-    max-width: 60%;
-    margin-top: 8px;
-    line-height: 1.25;
-    word-wrap: break-word;
-  }
+.main-task {
+  position: absolute;
+  top: 116px;
+  left: 132px;
+  width: 246px;
+}
 
-  /* Подзадача — normal flow */
-  .subtask {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    color: #8B5E83;
-    text-transform: uppercase;
-    margin-top: 6px;
-    word-wrap: break-word;
-  }
+.subtask {
+  position: absolute;
+  top: 187px;
+  left: 85px;
+  width: 295px;
+}
 
-  /* Кому / От — normal flow, обтекают стикер */
-  .to-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 14px;
-    font-weight: 600;
-    color: #4A2C4D;
-    text-align: right;
-    margin-top: 4px;
-    word-wrap: break-word;
-  }
+.category-line {
+  position: absolute;
+  top: 249px;
+  left: 86px;
+  width: 107px;
+}
 
-  .from-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 14px;
-    font-weight: 600;
-    color: #4A2C4D;
-    text-align: right;
-    margin-top: 4px;
-    word-wrap: break-word;
-  }
+.from-line {
+  position: absolute;
+  top: 256px;
+  left: 400px;
+  width: 101px;
+}
 
-  /* Категория / Приоритет — normal flow, ниже стикера */
-  .category-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
-    font-weight: 400;
-    color: #4A2C4D;
-    margin-top: 6px;
-    word-wrap: break-word;
-  }
+.to-line {
+  position: absolute;
+  top: 282px;
+  left: 400px;
+  width: 100px;
+}
 
-  .priority-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 15px;
-    font-weight: 600;
-    color: #4A2C4D;
-    margin-top: 4px;
-    word-wrap: break-word;
-  }
+.priority-line {
+  position: absolute;
+  top: 330px;
+  left: 172px;
+  width: 180px;
+}
 
-  /* Напомню — внизу по центру (absolute) */
-  .reminder {
-    position: absolute;
-    bottom: 80px;
-    left: 70px;
-    right: 50px;
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 20px;
-    font-weight: 700;
-    color: #C2185B;
-    text-align: center;
-    word-wrap: break-word;
-  }
+.reminder {
+  position: absolute;
+  top: 350px;
+  left: 120px;
+  width: 271px;
+}
 
-  /* Кнопка ↻ — absolute, правый край виджета.
-     v2.0.1: перенесена ВЫШЕ (bottom 30→110) — раньше висела на васи-ленте
-     и частично за пределами листа. Теперь между «Приоритет:» и «⏰ напомню»,
-     на чистом розовом фоне. Бумага в скине ≈ x=62..489, y=50..476 (виджет 530×500);
-     васи-лента снизу-справа ≈ x=370..483, y=398..477. */
-  .refresh-btn {
-    position: absolute;
-    bottom: 110px;
-    right: 55px;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    border: none;
-    background: rgba(255,255,255,0.6);
-    font-size: 26px;
-    font-family: 'Comfortaa', sans-serif;
-    color: #8B5E83;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    -webkit-app-region: no-drag;
-    pointer-events: auto;
-    cursor: pointer;
-  }
+.refresh-btn {
+  position: absolute;
+  top: 394px;
+  left: 241px;
+  width: 20px;
+  height: 17px;
+}
   .refresh-btn:hover {
     background: rgba(255, 179, 217, 0.7);
   }
