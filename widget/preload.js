@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Стикеры персонажей лежат на сервере за basic-auth — <img> не шлёт
   // Authorization, main скачивает сам и отдаёт data-URL
   getResource: (pathname) => ipcRenderer.invoke('get-resource', pathname),
+  // Кнопка обновления в углу виджета — триггерит pollWidgets() в main
+  refresh: () => ipcRenderer.send('widget:refresh'),
   onTaskUpdate: (callback) => {
     const handler = (_event, task) => callback(task)
     ipcRenderer.on('task:update', handler)

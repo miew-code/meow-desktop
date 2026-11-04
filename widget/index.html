@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Nunito:wght@400;600;700;800&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comfortaa:wght@400;500;600;700&display=swap');
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
   body {
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Comfortaa', sans-serif;
     user-select: none;
     overflow: hidden;
     -webkit-app-region: drag; /* перетаскивание всего окна */
@@ -189,7 +189,7 @@
     padding-bottom: 1px;
   }
   .tag-line {
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 14px;
     font-weight: 800;
     text-transform: uppercase;
@@ -204,7 +204,7 @@
     background: rgba(255, 179, 217, 0.55);
     padding: 6px 14px;
     border-radius: 8px;
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 18px;
     font-weight: 800;
     text-transform: uppercase;
@@ -218,7 +218,7 @@
     align-self: flex-start;
     margin-left: 14%;
     max-width: 86%;
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 13px;
     font-weight: 600;
     text-transform: uppercase;
@@ -230,7 +230,7 @@
   /* «Кому: …» — Caveat, прижато вправо */
   .to-line {
     align-self: flex-end;
-    font-family: 'Caveat', cursive;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
@@ -241,7 +241,7 @@
   /* «От: …» — Caveat, прижато вправо */
   .from-line {
     align-self: flex-end;
-    font-family: 'Caveat', cursive;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
@@ -252,7 +252,7 @@
   /* «Категория: …» — Caveat слева */
   .category-line {
     align-self: flex-start;
-    font-family: 'Caveat', cursive;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
@@ -262,7 +262,7 @@
   /* «Приоритет: …» — Caveat слева */
   .priority-line {
     align-self: flex-start;
-    font-family: 'Caveat', cursive;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 600;
     color: #4A2C4D;
@@ -273,12 +273,46 @@
   .reminder {
     margin-top: auto;
     align-self: center;
-    font-family: 'Caveat', cursive;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 24px;
     font-weight: 700;
     color: #C2185B;
     text-align: center;
     word-wrap: break-word;
+  }
+
+  /* Кнопка обновления в углу виджета — ↻, при клике триггерит pollWidgets()
+     в main, крутится пока не придёт task:update */
+  .refresh-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    border: none;
+    background: rgba(255, 255, 255, 0.55);
+    border-radius: 50%;
+    font-size: 13px;
+    font-family: 'Comfortaa', sans-serif;
+    color: #8B5E83;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    pointer-events: auto;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s;
+  }
+  .refresh-btn:hover {
+    background: rgba(255, 179, 217, 0.7);
+  }
+  .refresh-btn.spinning {
+    animation: refresh-spin 0.8s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes refresh-spin {
+    to { transform: rotate(360deg); }
   }
 
   /* Контекстное меню (ПКМ) */
@@ -298,7 +332,7 @@
     border: none;
     background: none;
     padding: 8px 16px;
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 14px;
     color: #4A2C4D;
     cursor: pointer;
@@ -342,7 +376,7 @@
     color: white;
     padding: 8px 14px;
     border-radius: 8px;
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Comfortaa', sans-serif;
     font-size: 12px;
     opacity: 0;
     pointer-events: none;
@@ -397,7 +431,10 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- Контент — позиционирование как в docs/widget-design.png -->
+    <!-- Кнопка обновления в углу -->
+    <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
+
+    <!-- Контент — flexbox column, адаптируется под длину текста -->
     <div class="content">
       <div class="header-row">
         <span class="header-label">Новая задачка!</span>
@@ -462,6 +499,7 @@
 
   // Запрашиваем свой таск из кэша main при старте, и слушаем обновления
   function handleTask(task) {
+    document.getElementById('refreshBtn')?.classList.remove('spinning')
     if (!task || task.status !== 'todo') {
       // задачу выполнили/удалили — main сам закроет виджет, но подстрахуемся
       window.electronAPI?.closeWidget()
@@ -505,6 +543,11 @@
     }
     document.getElementById('btnClose').onclick = () => {
       window.electronAPI?.closeWidget()
+    }
+    document.getElementById('refreshBtn').onclick = () => {
+      const btn = document.getElementById('refreshBtn')
+      btn.classList.add('spinning')
+      window.electronAPI?.refresh()
     }
   })
 

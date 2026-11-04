@@ -21,6 +21,20 @@
 
 ## Последние изменения
 
+- 2026-11-05: **v1.8.0 — кнопка обновления в виджет + шрифт Comfortaa**.
+  1) Кнопка `↻` в правом верхнем углу виджета (`.refresh-btn`, 22×22px,
+  полупрозрачный белый круг). При клике шлёт IPC `widget:refresh` → main зовёт
+  `pollWidgets()` → свежий опрос API → `task:update` пушит во все виджеты.
+  Во время обновления кнопка крутится (`animation: refresh-spin 0.8s infinite`),
+  при приходе `task:update` — останавливается (`handleTask` снимает `.spinning`).
+  `widget/preload.js`: добавлен `refresh: () => ipcRenderer.send('widget:refresh')`.
+  `main.js`: `ipcMain.on('widget:refresh', () => pollWidgets())`.
+  2) Шрифты: Nunito → **Comfortaa** (geometric rounded, Cyrillic ✓) для всего
+  тела виджета (tag-line, main-task, subtask, to/from/category/priority/reminder,
+  context-menu button, toast). Caveat остаётся только для `.header-label`
+  «Новая задачка!» (handwritten акцент). `@import` обновлён: `Caveat:wght@700` +
+  `Comfortaa:wght@400;500;600;700`. AGENTS.md: таблица «Расположение текста»
+  актуализирована под Comfortaa + добавлена строка про `.refresh-btn`.
 - 2026-11-05: **v1.7.0 — виджет 470×500 + flexbox-адаптивность**.
   Размер 360×480 → 470×500 (min 280×360 → 350×420). Пустое место вокруг убрано:
   `.content` имеет `padding: 60px 50px 70px 70px` (оставляет место только под

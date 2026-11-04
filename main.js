@@ -841,6 +841,12 @@ ipcMain.on('close-widget', (event) => {
   }
 })
 
+// Кнопка обновления в углу виджета — триггерит свежий опрос API,
+// после которого pollWidgets сам пушит task:update во все виджеты.
+ipcMain.on('widget:refresh', () => {
+  pollWidgets()
+})
+
 // IPC: отметить задачу выполненной
 ipcMain.handle('complete-task', async (event, taskId) => {
   try {

@@ -232,14 +232,19 @@ Titlebar — **отдельная полоска сверху** (не слива
 
 | Блок | Layout | Шрифт | Что отображает |
 |---|---|---|---|
-| `.header-row` («Новая задачка!» + `#tag`) | flex row packed left, gap 14px | Caveat 26px / Nunito 800 uppercase 14px | статичный лейбл + `task.tag` |
-| `.main-task` | `align-self: flex-start`, по длине текста, на розовой плашке | Nunito 800 uppercase 18px | `task.title` |
-| `.subtask` | `align-self: flex-start`, `margin-left: 14%` | Nunito 600 uppercase 13px | `task.description` |
-| `.to-line` | `align-self: flex-end` (прижато вправо) | Caveat 24px | «Кому: » + `USER_LABELS[task.assignedTo]` |
-| `.from-line` | `align-self: flex-end` | Caveat 24px | «От: » + `USER_NAMES_FROM[task.createdBy]` |
-| `.category-line` | `align-self: flex-start` | Caveat 24px | «Категория: » + `CATEGORY_LABELS[task.category]` |
-| `.priority-line` | `align-self: flex-start` | Caveat 24px | «Приоритет: » + `PRIORITY_LABELS[task.priority]` |
-| `.reminder` | `margin-top: auto` (внизу) + `align-self: center` | Caveat 700 24px, ярко-розовый | `remindPaused`→«🔕 …»; `dueAt`→«⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
+| `.header-row` («Новая задачка!» + `#tag`) | flex row packed left, gap 14px | **Caveat** 26px / **Comfortaa** 800 uppercase 14px | статичный лейбл + `task.tag` |
+| `.main-task` | `align-self: flex-start`, по длине текста, на розовой плашке | **Comfortaa** 800 uppercase 18px | `task.title` |
+| `.subtask` | `align-self: flex-start`, `margin-left: 14%` | **Comfortaa** 600 uppercase 13px | `task.description` |
+| `.to-line` | `align-self: flex-end` (прижато вправо) | **Comfortaa** 24px | «Кому: » + `USER_LABELS[task.assignedTo]` |
+| `.from-line` | `align-self: flex-end` | **Comfortaa** 24px | «От: » + `USER_NAMES_FROM[task.createdBy]` |
+| `.category-line` | `align-self: flex-start` | **Comfortaa** 24px | «Категория: » + `CATEGORY_LABELS[task.category]` |
+| `.priority-line` | `align-self: flex-start` | **Comfortaa** 24px | «Приоритет: » + `PRIORITY_LABELS[task.priority]` |
+| `.reminder` | `margin-top: auto` (внизу) + `align-self: center` | **Comfortaa** 700 24px, ярко-розовый | `remindPaused`→«🔕 …»; `dueAt`→«⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
+| `.refresh-btn` | `position: absolute; top:6px; right:6px` (в углу виджета) | **Comfortaa** 13px, ↻ | кнопка обновления — при клике шлёт IPC `widget:refresh`, main зовёт `pollWidgets()`, крутится (`animation: refresh-spin`) пока не придёт `task:update` |
+
+Шрифты (с v1.8.0): **Comfortaa** (geometric rounded, Cyrillic ✓) для тела +
+**Caveat** (handwritten) только для `.header-label` «Новая задачка!». Раньше
+были Caveat + Nunito. `@import` грузит `Caveat:wght@700` + `Comfortaa:wght@400;500;600;700`.
 
 urgent-бейдж «🔥 СРОЧНО» на title убран (v1.4.0) — приоритет виден только строкой
 «Приоритет: Срочная». Иконки персонажа в строке «Кому:» тоже нет. JS-added
