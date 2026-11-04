@@ -171,9 +171,11 @@
     overflow: hidden;
     background: #000;
   }
-  /* ВАЖНО: ниже идёт CSS виджета, скопированный из widget/index.html.
-     Превью = точная копия виджета, рендерится прямо в редакторе.
-     Если в widget/index.html меняется CSS — синхронизируй и тут. */
+  /* ВАЖНО: только font + color. Никаких margin/padding/border/display —
+     они ломают position:absolute (блок уезжает с заданной позиции,
+     display:inline вообще игнорирует absolute, и текст течёт по flow,
+     создавая визуальное «дублирование» поверх сцены).
+     Padding для .main-task оставлен — он ВНУТРИ блока, не сдвигает. */
 
   .preview-widget {
     width: 100%;
@@ -190,13 +192,10 @@
     padding: 0;
   }
   .preview-content .header-label {
-    font-family: 'Comfortaa', 'Nunito', system-ui, sans-serif;
+    font-family: 'Comfortaa', system-ui, sans-serif;
     font-size: 16px;
     font-weight: 700;
     color: #C2185B;
-    border-bottom: 1.5px solid rgba(194,24,91,0.45);
-    padding-bottom: 1px;
-    display: inline;
   }
   .preview-content .tag-line {
     font-family: 'Comfortaa', system-ui, sans-serif;
@@ -204,8 +203,6 @@
     font-weight: 800;
     color: #8B5E83;
     text-transform: uppercase;
-    display: inline;
-    margin-left: 14px;
   }
   .preview-content .main-task {
     font-family: 'Caveat', 'Comfortaa', cursive;
@@ -217,7 +214,6 @@
     background: rgba(255,179,217,0.55);
     padding: 6px 14px;
     border-radius: 8px;
-    display: inline-block;
     line-height: 1.25;
     word-wrap: break-word;
   }
@@ -227,7 +223,6 @@
     font-weight: 600;
     color: #8B5E83;
     text-transform: uppercase;
-    margin-top: 6px;
     word-wrap: break-word;
   }
   .preview-content .to-line,
@@ -237,7 +232,6 @@
     font-weight: 600;
     color: #4A2C4D;
     text-align: right;
-    margin-top: 4px;
     word-wrap: break-word;
   }
   .preview-content .category-line {
@@ -245,7 +239,6 @@
     font-size: 11px;
     font-weight: 400;
     color: #4A2C4D;
-    margin-top: 6px;
     word-wrap: break-word;
   }
   .preview-content .priority-line {
@@ -253,7 +246,6 @@
     font-size: 15px;
     font-weight: 600;
     color: #4A2C4D;
-    margin-top: 4px;
     word-wrap: break-word;
   }
   .preview-content .reminder {
@@ -565,8 +557,10 @@
   // Стили блоков в сцене — синхронизированы с widget/index.html (v2.0.x).
   // Те же шрифты, размеры, цвета — чтобы блок в сцене выглядел как настоящий
   // текст виджета, и ты видела реальную ширину/высоту, а не уменьшенную копию.
+  // БЕЗ margin/padding/border (кроме main-task — у него padding внутри плашки),
+  // иначе bbox блока в сцене не совпадает с bbox в превью.
   const STYLES = {
-    headerLabel: { fontFamily: "'Comfortaa', sans-serif", color: '#C2185B', fontWeight: 700, fontSize: '16px', borderBottom: '1.5px solid rgba(194,24,91,0.45)', paddingBottom: '1px' },
+    headerLabel: { fontFamily: "'Comfortaa', sans-serif", color: '#C2185B', fontWeight: 700, fontSize: '16px' },
     tagLine:     { fontFamily: "'Comfortaa', sans-serif", color: '#8B5E83', fontWeight: 800, fontSize: '12px', textTransform: 'uppercase' },
     title:       { fontFamily: "'Caveat', cursive", color: '#46164b', fontWeight: 800, fontSize: '16px', textTransform: 'uppercase', background: 'rgba(255,179,217,0.55)', padding: '6px 14px', borderRadius: '8px', textAlign: 'center', lineHeight: '1.25' },
     description: { fontFamily: "'Comfortaa', sans-serif", color: '#8B5E83', fontWeight: 600, fontSize: '11px', textTransform: 'uppercase' },
