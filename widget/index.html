@@ -816,10 +816,12 @@
     document.getElementById('contextMenu').classList.remove('show')
   }
 
-  document.addEventListener('contextmenu', (e) => {
-    e.preventDefault()
-    showContextMenu(e.clientX, e.clientY)
-  })
+  // v2.2.3: контекстное меню показывается из main process
+  // (webContents.on('context-menu') в main.js). Старый рендерер-based
+  // contextmenu listener убран — он не работал из-за -webkit-app-region: drag.
+  // Подписываемся на тосты из main (ошибки API).
+  window.electronAPI?.onToast((msg) => showToast(msg))
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.context-menu')) {
       hideContextMenu()

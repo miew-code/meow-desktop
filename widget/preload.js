@@ -19,4 +19,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('task:update', handler)
     return () => ipcRenderer.removeListener('task:update', handler)
   },
+  // v2.2.3: тостер из main process (контекстное меню шлёт ошибки сюда)
+  onToast: (callback) => {
+    const handler = (_event, msg) => callback(msg)
+    ipcRenderer.on('widget:toast', handler)
+    return () => ipcRenderer.removeListener('widget:toast', handler)
+  },
 })

@@ -850,7 +850,76 @@ function createWidget(taskId, initialTask) {
     }
   })
 
+  // v2.2.3: контекстное меню через main process, не через рендерер.
+  // -webkit-app-region: drag перехватывает ПКМ на уровне браузера —
+  // рендерер не успевает вызвать preventDefault(). webContents.on('context-menu')
+  // срабатывает в main, независимо от drag-зон.
+  widget.webContents.on('context-menu', (event, params) => {
+    event.preventDefault()
+    const menu = Menu.buildFromTemplate([
+      {
+        label: '✓ Выполнено',
+        click: () => {
+          // Полная логика: PATCH /api/tasks/:id {status:'done'} + pollWidgets
+          completeTaskFromWidget(taskId, widget)
+        },
+      },
+      {
+        label: '⏰ Отложить на 30 мин',
+        click: () => {
+          postponeTaskFromWidget(taskId, widget)
+        },
+      },
+      { type: 'separator' },
+      {
+        label: '🚪 Убрать со стола',
+        click: () => {
+          widget.close()
+        },
+      },
+    ])
+    menu.popup({ window: widget, x: params.x, y: params.y })
+  })
+
   widgetWindows.set(taskId, widget)
+}
+
+// v2.2.3: хелперы для контекстного меню из main process.
+// Дублируют логику IPC complete-task / postpone-task, но вызываются
+// напрямую из menu.popup.
+async function completeTaskFromWidget(taskId, widget) {
+  try {
+    const r = await api(`/api/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'done' }),
+    })
+    if (r.ok) {
+      pollWidgets() // сразу закроет виджет — задача больше не todo
+    } else {
+      widget.webContents.send('widget:toast', 'не получилось отметить выполненным 😿')
+    }
+  } catch (e) {
+    widget.webContents.send('widget:toast', 'не получилось отметить выполненным 😿')
+  }
+}
+
+async function postponeTaskFromWidget(taskId, widget) {
+  try {
+    const dueAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
+    const r = await api(`/api/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dueAt }),
+    })
+    if (r.ok) {
+      pollWidgets() // пушит свежий dueAt в виджет через task:update
+    } else {
+      widget.webContents.send('widget:toast', 'не получилось отложить 😿')
+    }
+  } catch (e) {
+    widget.webContents.send('widget:toast', 'не получилось отложить 😿')
+  }
 }
 
 // IPC: закрыть виджет (из контекстного меню)
