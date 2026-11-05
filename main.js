@@ -1317,22 +1317,16 @@ function showApp() {
     mainWindow.show()
     mainWindow.focus()
   }
-  // Показываем все активные виджеты (для которых есть окно в widgetWindows).
+  // Показываем все существующие виджеты (для которых есть окно в widgetWindows).
+  // Если виджет скрыт за другими окнами — show() + focus() поднимет его.
+  // НОВЫЕ виджеты НЕ создаём — пользователь не просил открывать все задачи.
+  // Если виджетов нет, но они нужны — tray → 'Показать все виджеты'.
   for (const [, widget] of widgetWindows) {
-    if (!widget.isDestroyed() && !widget.isVisible()) {
-      widget.show()
-    }
-  }
-  // v2.3.4: если виджетов нет, но в кэше есть мои задачи — создаём виджеты
-  // для всех (не только urgent/24ч). Пользователь явно открыл приложение —
-  // хочет видеть свои задачи. pollWidgets с фильтром shouldAutoOpen мог
-  // не открыть виджеты, если все задачи normal без дедлайна.
-  if (widgetWindows.size === 0 && lastTasksCache.length > 0) {
-    console.log('[showApp] виджетов нет, но в кэше есть задачи — создаём все')
-    for (const task of lastTasksCache) {
-      if (!widgetWindows.has(task.id)) {
-        createWidget(task.id, task)
+    if (!widget.isDestroyed()) {
+      if (!widget.isVisible()) {
+        widget.show()
       }
+      widget.focus()
     }
   }
 }
