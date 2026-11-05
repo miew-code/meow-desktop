@@ -808,12 +808,22 @@ function createWidget(taskId, initialTask) {
     skipTaskbar: true,
     show: false,
     hasShadow: false,
+    // v2.2.1: минимизация запрещена — иначе виджет сворачивается и его
+    // нельзя вернуть (нет в таскбаре из-за skipTaskbar). Пользователь
+    // мог случайно свернуть через системное меню ПКМ по заголовку.
+    minimizable: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true, // B15
       preload: path.join(__dirname, 'widget', 'preload.js'),
     },
+  })
+
+  // v2.2.1: подстраховка — если минимизацию всё же вызвали (Alt+Space → Minimize),
+  // сразу разворачиваем обратно. Иначе виджет пропадает без возможности вернуть.
+  widget.on('minimize', () => {
+    widget.restore()
   })
 
   widget.loadFile(path.join(__dirname, 'widget', 'index.html'), {
@@ -915,12 +925,47 @@ ipcMain.handle('postpone-task', async (event, taskId) => {
 })
 
 // Опрос API: показать виджеты для todo-задач + B10: пушить данные в виджеты
+// v2.2.1: узнать текущего пользователя из главного окна (борды).
+// На борде me хранится в localStorage через zustand persist (ключ 'meow-store'),
+// формат: {"state":{"me":"kitty","tab":"tasks"},"version":0}.
+// Возвращает 'kitty' | 'polechka' | 'both' | null.
+let cachedCurrentUser = null
+async function getCurrentUser() {
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  try {
+    const raw = await mainWindow.webContents.executeJavaScript(
+      "localStorage.getItem('meow-store')",
+      true
+    )
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    const me = parsed?.state?.me
+    if (me === 'kitty' || me === 'polechka' || me === 'both') {
+      cachedCurrentUser = me
+      return me
+    }
+  } catch (e) {
+    console.error('[user] getCurrentUser error', e)
+  }
+  return cachedCurrentUser
+}
+
 async function pollWidgets() {
   if (!getAuthHeader()) return // ещё не залогинились — не дёргаем API зря
   try {
+    const me = await getCurrentUser()
     const r = await api('/api/tasks?category=household')
     const j = await r.json()
-    const todoTasks = (j.tasks || []).filter(t => t.status === 'todo')
+    // v2.2.1: фильтруем задачи по текущему пользователю.
+    // Виджет открывается только для 'моих' задач: где я исполнитель или создатель.
+    // Если me === 'both' (Общая) — показываем все household задачи.
+    // Если me === null (не удалось определить) — fallback: показываем все.
+    const todoTasks = (j.tasks || [])
+      .filter(t => t.status === 'todo')
+      .filter(t => {
+        if (!me || me === 'both') return true
+        return t.assignedTo === me || t.createdBy === me
+      })
     lastTasksCache = todoTasks
 
     // Создать виджеты для новых todo-задач
@@ -971,6 +1016,28 @@ async function buildTrayMenu() {
       },
     },
     { type: 'separator' },
+    {
+      label: 'Показать виджеты',
+      click: () => {
+        // Принудительно открыть виджеты для всех todo-задач из кэша.
+        // Если виджет уже открыт — показать его (вдруг был свёрнут/скрыт).
+        // Если закрыт пользователем через «Убрать со стола» — откроется заново.
+        for (const task of lastTasksCache) {
+          const existing = widgetWindows.get(task.id)
+          if (existing && !existing.isDestroyed()) {
+            if (!existing.isVisible()) existing.show()
+            existing.focus()
+          } else {
+            widgetWindows.delete(task.id)
+            createWidget(task.id, task)
+          }
+        }
+        // Если кэш пуст — попробуем сначала опросить API
+        if (lastTasksCache.length === 0) {
+          pollWidgets()
+        }
+      },
+    },
     {
       label: 'Обновить виджеты',
       click: () => pollWidgets(),
