@@ -15,11 +15,18 @@
     user-select: none;
     overflow: hidden;
     -webkit-app-region: drag; /* перетаскивание всего окна */
+    /* Шрифт масштабируется с ресайзом. При 530px виджета = 16px.
+       При 350px (min) = ~10.5px. */
+    font-size: clamp(10px, 3.02cqw, 24px);
   }
 
   .widget {
     width: 100%;
     height: 100vh;
+    /* Container query: 1cqw = 1% ширины .widget. Все font-size в em
+       будут масштабироваться с ресайзом. */
+    container-type: size;
+    container-name: widget;
     background: linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
     border-radius: 16px;
     box-shadow: 0 8px 32px rgba(255, 180, 220, 0.4);
@@ -180,10 +187,10 @@
      (генерируются редактором). Дефолт — правый верх. */
   .shadow-sticker {
     position: absolute;
-    top: 71px;
-    left: 399px;
-    width: 131px;
-    height: 179px;
+    top: 14.20%;
+    left: 75.28%;
+    width: 24.72%;
+    height: 35.80%;
     z-index: 6;
     pointer-events: none;
     object-fit: contain;
@@ -192,78 +199,137 @@
     display: none !important;
   }
 
-  /* Координаты блоков — из widget-layout.css пользователя (подвинуты в редакторе).
-     Источник: docs/widget-editor.html → 'Скопировать CSS' → widget-layout (1).css.
-     Если хочешь подвинуть — открой редактор, подвигай, скопируй новый CSS. */
+  /* Координаты в ПРОЦЕНТАХ от 530×500 — масштабируются при ресайзе виджета.
+     Конвертировано из widget-layout (1).css (px) скриптом
+     scripts/convert-css-to-percent.py. */
 .header-label {
   position: absolute;
-  top: 68px;
-  left: 208px;
-  width: 137px;
+  top: 13.60%;
+  left: 39.25%;
+  width: 25.85%;
+  font-size: 1em;
+  font-weight: 700;
+  color: #C2185B;
+  border-bottom: 1.5px solid rgba(194,24,91,0.45);
+  padding-bottom: 1px;
 }
 
 .tag-line {
   position: absolute;
-  top: 263px;
-  left: 83px;
-  width: 365px;
+  top: 52.60%;
+  left: 15.66%;
+  width: 68.87%;
+  font-size: 0.75em;
+  font-weight: 800;
+  color: #8B5E83;
+  text-transform: uppercase;
 }
 
 .main-task {
   position: absolute;
-  top: 89px;
-  left: 127px;
-  width: 268px;
+  top: 17.80%;
+  left: 23.96%;
+  width: 50.57%;
+  font-family: 'Caveat', cursive;
+  font-size: 1em;
+  font-weight: 800;
+  color: #46164b;
+  text-align: center;
+  text-transform: uppercase;
+  background: rgba(255,179,217,0.55);
+  padding: 0.4em 0.9em;
+  border-radius: 0.5em;
+  line-height: 1.25;
+  word-wrap: break-word;
 }
 
 .subtask {
   position: absolute;
-  top: 192px;
-  left: 70px;
-  width: 320px;
+  top: 38.40%;
+  left: 13.21%;
+  width: 60.38%;
+  font-size: 0.69em;
+  font-weight: 600;
+  color: #8B5E83;
+  text-transform: uppercase;
+  word-wrap: break-word;
 }
 
 .category-line {
   position: absolute;
-  top: 330px;
-  left: 71px;
-  width: 211px;
+  top: 66.00%;
+  left: 13.40%;
+  width: 39.81%;
+  font-size: 0.69em;
+  font-weight: 400;
+  color: #4A2C4D;
+  word-wrap: break-word;
 }
 
 .from-line {
   position: absolute;
-  top: 281px;
-  left: 324px;
-  width: 115px;
+  top: 56.20%;
+  left: 61.13%;
+  width: 21.70%;
+  font-size: 0.875em;
+  font-weight: 600;
+  color: #4A2C4D;
+  text-align: right;
+  word-wrap: break-word;
 }
 
 .to-line {
   position: absolute;
-  top: 305px;
-  left: 317px;
-  width: 123px;
+  top: 61.00%;
+  left: 59.81%;
+  width: 23.21%;
+  font-size: 0.875em;
+  font-weight: 600;
+  color: #4A2C4D;
+  text-align: right;
+  word-wrap: break-word;
 }
 
 .priority-line {
   position: absolute;
-  top: 304px;
-  left: 69px;
-  width: 199px;
+  top: 60.80%;
+  left: 13.02%;
+  width: 37.55%;
+  font-size: 0.94em;
+  font-weight: 600;
+  color: #4A2C4D;
+  word-wrap: break-word;
 }
 
 .reminder {
   position: absolute;
-  top: 409px;
-  left: 94px;
-  width: 301px;
+  top: 81.80%;
+  left: 17.74%;
+  width: 56.79%;
+  font-size: 1.25em;
+  font-weight: 700;
+  color: #C2185B;
+  text-align: center;
+  word-wrap: break-word;
 }
 
 .refresh-btn {
   position: absolute;
-  top: 442px;
-  left: 251px;
-  width: 27px;
-  height: 26px;
+  top: 88.40%;
+  left: 47.36%;
+  width: 5.09%;
+  height: 5.20%;
+  font-size: 1.625em;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.6);
+  color: #8B5E83;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+  cursor: pointer;
 }
   .refresh-btn:hover {
     background: rgba(255, 179, 217, 0.7);
