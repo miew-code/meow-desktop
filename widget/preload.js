@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   refresh: () => ipcRenderer.send('widget:refresh'),
   // v2.2.0: кнопка-булавка — toggle alwaysOnTop (закрепить поверх окон)
   togglePin: () => ipcRenderer.invoke('widget:toggle-pin'),
+  // v2.2.4: перетаскивание окна через JS (вместо -webkit-app-region: drag,
+  // которое перехватывало ПКМ). mousedown на .widget → startDrag в main,
+  // main сам двигает окно по screen-координатам.
+  startDrag: (dx, dy) => ipcRenderer.send('widget:drag', dx, dy),
+  endDrag: () => ipcRenderer.send('widget:drag-end'),
   onTaskUpdate: (callback) => {
     const handler = (_event, task) => callback(task)
     ipcRenderer.on('task:update', handler)

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage, dialog } = require('electron')
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage, dialog, screen } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')          // sha256 сверки скачанного exe (если сервер отдаёт)
@@ -973,6 +973,46 @@ ipcMain.handle('widget:toggle-pin', (event) => {
   }
   console.warn('widget:toggle-pin: виджет не найден в widgetWindows')
   return { pinned: false }
+})
+
+// v2.2.4: перетаскивание окна через JS (вместо -webkit-app-region: drag).
+// Рендерер шлёт widget:drag с начальной позицией клика (dx, dy внутри окна).
+// Main запоминает смещение и двигает окно по mousemove (через setInterval
+// на screen.getCursorScreenPoint()), пока не получит widget:drag-end.
+let activeDrag = null // { widget, dx, dy }
+ipcMain.on('widget:drag', (event, dx, dy) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win) return
+  // Смещение: позиция клика внутри окна → относительно screen.
+  // window.getPosition() = top-left экрана. cursor - position = смещение
+  // курсора от top-left окна. dx, dy = позиция клика внутри окна.
+  // Чтобы курсор оставался в точке клика:
+  //   newWindowX = cursorX - dx
+  //   newWindowY = cursorY - dy
+  activeDrag = { widget: win, dx, dy }
+  if (!activeDrag.timer) {
+    activeDrag.timer = setInterval(() => {
+      if (!activeDrag || !activeDrag.widget || activeDrag.widget.isDestroyed()) {
+        if (activeDrag?.timer) clearInterval(activeDrag.timer)
+        activeDrag = null
+        return
+      }
+      const cursor = screen.getCursorScreenPoint()
+      activeDrag.widget.setPosition(cursor.x - activeDrag.dx, cursor.y - activeDrag.dy)
+    }, 16) // ~60fps
+  }
+})
+
+ipcMain.on('widget:drag-end', (event) => {
+  if (activeDrag?.timer) clearInterval(activeDrag.timer)
+  activeDrag = null
+})
+
+// Подстраховка: если кнопка отпущена глобально (даже вне окна), остановить drag.
+// Это событие глобальное — Electron кидает его даже когда мышь вне окна.
+ipcMain.on('widget:drag-end-global', () => {
+  if (activeDrag?.timer) clearInterval(activeDrag.timer)
+  activeDrag = null
 })
 
 // IPC: отметить задачу выполненной

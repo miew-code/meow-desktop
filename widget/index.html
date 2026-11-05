@@ -36,16 +36,17 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    /* v2.2.2: перетаскивание окна — за всю .widget. Кнопки и контекстное
-       меню имеют -webkit-app-region: no-drag, чтобы ПКМ на них работал. */
-    -webkit-app-region: drag;
+    /* v2.2.4: -webkit-app-region: drag УБРАН — он перехватывал ПКМ на
+       уровне браузера, и webContents.on('context-menu') в main не помогал.
+       Перетаскивание окна теперь через JS mousedown + IPC window:drag. */
+    cursor: grab;
   }
-  /* no-drag зоны: кнопки и контекстное меню — на них ПКМ показывает
-     наше кастомное меню, не системное Windows. */
+  .widget.dragging { cursor: grabbing; }
+  /* Кнопки и контекстное меню — без cursor: grab */
   .widget button,
   .widget .context-menu,
   .widget .context-menu * {
-    -webkit-app-region: no-drag;
+    cursor: default;
   }
 
   /* Линии блокнота (фолбэк без скина) */
@@ -821,6 +822,30 @@
   // contextmenu listener убран — он не работал из-за -webkit-app-region: drag.
   // Подписываемся на тосты из main (ошибки API).
   window.electronAPI?.onToast((msg) => showToast(msg))
+
+  // v2.2.4: перетаскивание окна через JS + IPC (вместо -webkit-app-region: drag).
+  // mousedown левой кнопкой на .widget (но не на кнопках) → start drag.
+  // main двигает окно по screen-координатам, пока кнопка не отпущена.
+  const widgetEl = document.getElementById('widget')
+  let dragging = false
+  widgetEl.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return // только ЛКМ
+    if (e.target.closest('button')) return // не на кнопках
+    if (e.target.closest('.context-menu')) return // не на меню
+    dragging = true
+    widgetEl.classList.add('dragging')
+    // Шлём смещение клика внутри окна. main сам возьмёт позицию мыши
+    // и будет двигать окно так, чтобы позиция клика оставалась под курсором.
+    window.electronAPI?.startDrag(e.clientX, e.clientY)
+    e.preventDefault()
+  })
+  document.addEventListener('mouseup', () => {
+    if (dragging) {
+      dragging = false
+      widgetEl.classList.remove('dragging')
+      window.electronAPI?.endDrag()
+    }
+  })
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.context-menu')) {
