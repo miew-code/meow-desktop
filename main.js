@@ -810,15 +810,20 @@ function createWidget(taskId, initialTask) {
   const widget = new BrowserWindow({
     width: 530,
     height: 500,
-    minWidth: 350,
-    minHeight: 420,
+    // v2.2.10: можно УМЕНЬШАТЬ виджет (но не увеличивать).
+    // min 200×200 — совсем маленький, max 530×500 — стандарт.
+    // Все элементы в % + cqw — масштабируются пропорционально.
+    minWidth: 200,
+    minHeight: 200,
+    maxWidth: 530,
+    maxHeight: 500,
     x: 120 + offset,
     y: 120 + offset,
     frame: false,
     // v2.2.9: transparent:true ВЕРНУЛИ — был убран в попытке фиксить resize,
     // но проблема была не в нём. Прозрачность нужна для рваных краёв записки.
     transparent: true,
-    resizable: false,
+    resizable: true,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
@@ -844,10 +849,8 @@ function createWidget(taskId, initialTask) {
     widget.restore()
   })
 
-  // v2.2.7: программно ещё раз отключаем resize после создания.
-  // На Windows опции BrowserWindow иногда не применяются полностью,
-  // setResizable(false) гарантированно убирает WS_THICKFRAME.
-  widget.setResizable(false)
+  // v2.2.10: setResizable(true) — можно уменьшать (min 200×200, max 530×500).
+  // setMaximizable/setMinimizable остались false — не нужно.
   widget.setMaximizable(false)
   widget.setMinimizable(false)
 
