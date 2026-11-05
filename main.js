@@ -1106,15 +1106,22 @@ ipcMain.handle('postpone-task', async (event, taskId) => {
 // Возвращает 'kitty' | 'polechka' | 'both' | null.
 let cachedCurrentUser = null
 async function getCurrentUser() {
-  if (!mainWindow || mainWindow.isDestroyed()) return null
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    console.log('[user] mainWindow не готов — используем кэш:', cachedCurrentUser)
+    return cachedCurrentUser
+  }
   try {
     const raw = await mainWindow.webContents.executeJavaScript(
       "localStorage.getItem('meow-store')",
       true
     )
-    if (!raw) return null
+    if (!raw) {
+      console.log('[user] meow-store пустой в localStorage — используем кэш:', cachedCurrentUser)
+      return cachedCurrentUser
+    }
     const parsed = JSON.parse(raw)
     const me = parsed?.state?.me
+    console.log('[user] meow-store me =', me, '(raw keys:', Object.keys(parsed?.state || {}), ')')
     if (me === 'kitty' || me === 'polechka' || me === 'both') {
       cachedCurrentUser = me
       return me
@@ -1131,18 +1138,24 @@ async function pollWidgets() {
     const me = await getCurrentUser()
     const r = await api('/api/tasks?category=household')
     const j = await r.json()
+    const allTasks = j.tasks || []
+    console.log(`[poll] me=${me}, всего household задач: ${allTasks.length}`)
+    for (const t of allTasks) {
+      console.log(`  - id=${t.id} title="${t.title}" assignedTo=${t.assignedTo} createdBy=${t.createdBy} status=${t.status}`)
+    }
     // v2.2.1: фильтруем задачи по текущему пользователю.
     // Виджет открывается только для 'моих' задач: где я исполнитель или создатель.
     // Если me === 'both' (Общая) — показываем все household задачи.
     // Если me === null (не удалось определить) — fallback: показываем все.
     // v2.2.6: показываем задачи в статусе todo И in_progress (чтобы пользователь
     // мог взять в работу, потом выполнить — оба действия из виджета).
-    const visibleTasks = (j.tasks || [])
+    const visibleTasks = allTasks
       .filter(t => t.status === 'todo' || t.status === 'in_progress')
       .filter(t => {
         if (!me || me === 'both') return true
         return t.assignedTo === me || t.createdBy === me
       })
+    console.log(`[poll] моих задач (после фильтра по me=${me}): ${visibleTasks.length}`)
     lastTasksCache = visibleTasks
 
     // Создать виджеты для новых задач (todo или in_progress)
