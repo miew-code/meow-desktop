@@ -816,7 +816,11 @@ function createWidget(taskId, initialTask) {
     y: 120 + offset,
     frame: false,
     transparent: true,
-    resizable: true,
+    // v2.2.5: resizable убран — Windows показывал resize-рамку при mousedown
+    // в прозрачных зонах, и виджет «увеличивался» при перетаскивании.
+    // Свой resize-handle в углу (через CSS + JS) — пока не делаем, можно
+    // добавить позже если понадобится.
+    resizable: false,
     // не alwaysOnTop: виджеты живут на рабочем столе, а не поверх всех окон
     skipTaskbar: true,
     show: false,
@@ -902,7 +906,7 @@ function createWidget(taskId, initialTask) {
 // напрямую из menu.popup.
 async function completeTaskFromWidget(taskId, widget) {
   try {
-    const r = await api(`/api/tasks/${taskId}`, {
+    const r = await api(`/api/tasks?id=${taskId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),
@@ -920,7 +924,7 @@ async function completeTaskFromWidget(taskId, widget) {
 async function postponeTaskFromWidget(taskId, widget) {
   try {
     const dueAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
-    const r = await api(`/api/tasks/${taskId}`, {
+    const r = await api(`/api/tasks?id=${taskId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dueAt }),
@@ -1018,7 +1022,7 @@ ipcMain.on('widget:drag-end-global', () => {
 // IPC: отметить задачу выполненной
 ipcMain.handle('complete-task', async (event, taskId) => {
   try {
-    await api(`/api/tasks/${taskId}`, {
+    await api(`/api/tasks?id=${taskId}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'done' }),
     })
@@ -1034,7 +1038,7 @@ ipcMain.handle('complete-task', async (event, taskId) => {
 ipcMain.handle('postpone-task', async (event, taskId) => {
   try {
     const dueAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
-    await api(`/api/tasks/${taskId}`, {
+    await api(`/api/tasks?id=${taskId}`, {
       method: 'PATCH',
       body: JSON.stringify({ dueAt }),
     })
