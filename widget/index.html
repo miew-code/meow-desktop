@@ -36,12 +36,16 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    /* v2.2.4: -webkit-app-region: drag УБРАН — он перехватывал ПКМ на
-       уровне браузера, и webContents.on('context-menu') в main не помогал.
-       Перетаскивание окна теперь через JS mousedown + IPC window:drag.
-       v2.2.8: перетаскивание только за .drag-handle (верхняя зона),
-       не за весь виджет. Это фиксит баг с resize — mousedown только
-       в одной зоне, Windows не думает что тянут за край. */
+    /* v2.2.9: -webkit-app-region: drag ВЕРНУЛИ на весь .widget.
+       Прозрачность + drag работают нормально (как было до моих правок ПКМ).
+       Контекстное меню теперь показывается через widget.on('system-context-menu')
+       в main.js — это Electron API, перехватывает системное меню Windows
+       ДО того, как оно появится. */
+    -webkit-app-region: drag;
+  }
+  /* no-drag зоны: кнопки (refresh, pin) — на них клики работают нормально */
+  .widget button {
+    -webkit-app-region: no-drag;
   }
   /* Зона перетаскивания — поверх канцелярской кнопки (push-pin) сверху по центру.
      v2.2.9: пользователь сам выбрал это место — там нарисована кнопка-гвоздик,
@@ -377,40 +381,39 @@
 
   /* Невидимая кнопка-булавка для закрепления поверх окон.
      v2.2.1: над пиксельными сердечками (левый верхний угол, выше их).
-     Прозрачная, но кликабельная. При закреплении — лёгкий визуальный
-     отклик (полупрозрачный круг), чтобы пользователь видел состояние. */
+     Клик = toggle alwaysOnTop.
+     v2.2.10: убран фон/подсветка — кнопка полностью невидимая.
+     Иконка 📌 при закреплении тоже убрана — пользователь знает где искать. */
   .pin-btn {
     position: absolute;
     top: 4%;
     left: 12.5%;
     width: 9%;
     height: 12%;
-    background: transparent;
+    background: transparent !important;
     border: none;
     cursor: pointer;
     z-index: 20;
     -webkit-app-region: no-drag;
     padding: 0;
     border-radius: 12%;
-    transition: background 0.2s;
+    transition: none;
+    box-shadow: none !important;
+    outline: none !important;
   }
-  .pin-btn:hover {
-    background: rgba(255, 110, 199, 0.25);
+  .pin-btn:hover,
+  .pin-btn:focus,
+  .pin-btn:active {
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
   }
-  /* .pinned — состояние закрепления (added/removed через JS) */
   .pin-btn.pinned {
-    background: rgba(255, 110, 199, 0.45);
-    box-shadow: 0 0 0 2px rgba(255, 110, 199, 0.7),
-                0 0 12px rgba(255, 110, 199, 0.6);
+    background: transparent !important;
+    box-shadow: none !important;
   }
   .pin-btn.pinned::after {
-    content: '📌';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    font-size: 1.4em;
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6));
+    content: none;
   }
 
   /* Контекстное меню (ПКМ) */
@@ -845,35 +848,13 @@
   }
 
   // v2.2.3: контекстное меню показывается из main process
-  // (webContents.on('context-menu') в main.js). Старый рендерер-based
-  // contextmenu listener убран — он не работал из-за -webkit-app-region: drag.
+  // (widget.on('system-context-menu') в main.js).
+  // v2.2.9: -webkit-app-region: drag вернули на .widget — прозрачность и
+  // перетаскивание работают как раньше. ПКМ перехватываем через
+  // 'system-context-menu' событие в main (не 'context-menu' — то не
+  // срабатывает в drag-зонах).
   // Подписываемся на тосты из main (ошибки API).
   window.electronAPI?.onToast((msg) => showToast(msg))
-
-  // v2.2.4: перетаскивание окна через JS + IPC (вместо -webkit-app-region: drag).
-  // v2.2.8: перетаскивание только за .drag-handle (верхняя невидимая полоска).
-  //   mousedown на .drag-handle → start drag. На остальном виджете — НЕТ.
-  //   Это фиксит баг с resize: Windows не думает что тянут за край окна.
-  const dragHandle = document.getElementById('dragHandle')
-  let dragging = false
-  dragHandle.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return // только ЛКМ
-    // Если клик попал на кнопку (refresh, pin) — не запускаем drag
-    if (e.target.closest('button')) return
-    dragging = true
-    dragHandle.classList.add('dragging')
-    // Шлём смещение клика внутри окна. main сам возьмёт позицию мыши
-    // и будет двигать окно так, чтобы позиция клика оставалась под курсором.
-    window.electronAPI?.startDrag(e.clientX, e.clientY)
-    e.preventDefault()
-  })
-  document.addEventListener('mouseup', () => {
-    if (dragging) {
-      dragging = false
-      dragHandle.classList.remove('dragging')
-      window.electronAPI?.endDrag()
-    }
-  })
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.context-menu')) {

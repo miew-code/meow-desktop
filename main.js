@@ -815,18 +815,13 @@ function createWidget(taskId, initialTask) {
     x: 120 + offset,
     y: 120 + offset,
     frame: false,
+    // v2.2.9: transparent:true ВЕРНУЛИ — был убран в попытке фиксить resize,
+    // но проблема была не в нём. Прозрачность нужна для рваных краёв записки.
     transparent: true,
-    // v2.2.5: resizable убран — Windows показывал resize-рамку при mousedown
-    // в прозрачных зонах, и виджет «увеличивался» при перетаскивании.
-    // v2.2.6: + maximizable:false + thickFrame:false — Windows мог
-    // показывать resize-рамку на transparent окнах даже при resizable:false.
-    // thickFrame убирает WS_THICKFRAME стиль — без него resize-зоны нет.
-    // v2.2.7: + fullscreenable:false (на всякий).
     resizable: false,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
-    thickFrame: false,
     // не alwaysOnTop: виджеты живут на рабочем столе, а не поверх всех окон
     skipTaskbar: true,
     show: false,
@@ -880,11 +875,11 @@ function createWidget(taskId, initialTask) {
     }
   })
 
-  // v2.2.3: контекстное меню через main process, не через рендерер.
-  // -webkit-app-region: drag перехватывает ПКМ на уровне браузера —
-  // рендерер не успевает вызвать preventDefault(). webContents.on('context-menu')
-  // срабатывает в main, независимо от drag-зон.
-  widget.webContents.on('context-menu', (event, params) => {
+  // v2.2.9: контекстное меню через 'system-context-menu' событие окна.
+  // Это Electron API, которое перехватывает системное меню Windows ДО
+  // того, как оно появится. Работает даже в -webkit-app-region: drag зонах
+  // (в отличие от webContents.on('context-menu')).
+  widget.on('system-context-menu', (event, point) => {
     event.preventDefault()
     // v2.2.6: динамическое меню в зависимости от статуса задачи.
     // todo → только 'Взять в работу' + 'Отложить' + 'Убрать'.
@@ -920,7 +915,11 @@ function createWidget(taskId, initialTask) {
     })
 
     const menu = Menu.buildFromTemplate(items)
-    menu.popup({ window: widget, x: params.x, y: params.y })
+    // point — это экранные координаты курсора относительно окна.
+    // Если point не пришёл (на некоторых платформах), fallback на центр.
+    const x = point?.x ?? Math.floor(widget.getBounds().width / 2)
+    const y = point?.y ?? Math.floor(widget.getBounds().height / 2)
+    menu.popup({ window: widget, x, y })
   })
 
   widgetWindows.set(taskId, widget)
