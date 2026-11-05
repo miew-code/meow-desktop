@@ -28,6 +28,7 @@
       "build/icon-16.png",
       "build/widget-design.png",
       "build/shadow-sticker.png",
+      "build/fonts/**",
       "package.json"
     ],
     "win": {
