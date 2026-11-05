@@ -1,13 +1,14 @@
 {
   "name": "meow-desktop",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "мяу — десктоп-клиент",
   "author": "miew-code",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win portable",
+    "check:widget": "node scripts/check-widget-layout.js"
   },
   "build": {
     "appId": "ru.miew.meow",
@@ -26,6 +27,8 @@
       "build/icon-tray.png",
       "build/icon-16.png",
       "build/widget-design.png",
+      "build/shadow-sticker.png",
+      "build/fonts/**",
       "package.json"
     ],
     "win": {
@@ -36,7 +39,8 @@
   },
   "devDependencies": {
     "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron-builder": "^25.0.0",
+    "playwright": "^1.49.0"
   },
   "dependencies": {
     "auto-launch": "^5.0.6"

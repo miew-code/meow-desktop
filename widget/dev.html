@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>мяу-виджет — dev режим</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #2a2a3a;
+    font-family: system-ui, sans-serif;
+    color: #eee;
+    min-height: 100vh;
+  }
+  .toolbar {
+    margin-bottom: 16px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .toolbar h1 {
+    font-size: 16px;
+    margin: 0;
+    margin-right: 12px;
+  }
+  .toolbar button {
+    background: #4a4a6a;
+    color: #fff;
+    border: 1px solid #6a6a8a;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .toolbar button:hover { background: #5a5a7a; }
+  .toolbar label {
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .toolbar input, .toolbar select {
+    background: #1a1a2a;
+    color: #eee;
+    border: 1px solid #4a4a6a;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  .stage {
+    width: 530px;
+    height: 500px;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    position: relative;
+  }
+  .stage iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .hint {
+    margin-top: 16px;
+    color: #aaa;
+    font-size: 12px;
+    max-width: 530px;
+    line-height: 1.5;
+  }
+  .hint code {
+    background: #1a1a2a;
+    padding: 1px 6px;
+    border-radius: 3px;
+    color: #ffc0d0;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>мяу-виджет dev</h1>
+    <button id="reload">⟳ Reload</button>
+    <label>Задача:
+      <select id="taskSelect">
+        <option value="default">Дефолтная (кухня)</option>
+        <option value="short">Короткая</option>
+        <option value="long">Длинная (стресс-тест)</option>
+        <option value="empty">Пустая</option>
+        <option value="noTag">Без тега</option>
+        <option value="noDesc">Без описания</option>
+        <option value="paused">Напоминания на паузе</option>
+        <option value="nodue">Без dueAt</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="noSkin" checked> Скин картинкой</label>
+  </div>
+
+  <div class="stage">
+    <iframe id="widgetFrame" src="index.html?taskId=dev"></iframe>
+  </div>
+
+  <div class="hint">
+    Эта страница открывает <code>widget/index.html</code> в iframe с подменой
+    <code>window.electronAPI</code> на стаб — можно править CSS виджета в
+    <code>widget/index.html</code> и сразу видеть результат без Electron.
+    Размер iframe 530×500 = реальный размер BrowserWindow из
+    <code>main.js:createWidget</code>.
+    <br><br>
+    Для проверки раскладки: <code>node scripts/check-widget-layout.js</code>
+    (из корня meow-desktop). Спецификация зон — <code>docs/widget-zones.md</code>,
+    визуальный гайд — <code>docs/widget-layout-guide.png</code>.
+  </div>
+
+<script>
+  const TASKS = {
+    default: {
+      id: 'dev', status: 'todo',
+      title: 'Помыть посуду и протереть стол на кухне',
+      description: 'Не забыть про плиту и раковину, вынести мусор вечером',
+      tag: 'кухня', assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'urgent',
+      dueAt: new Date(Date.now() + 1000 * 60 * 30).toISOString(),
+      remindPaused: false,
+    },
+    short: {
+      id: 'dev', status: 'todo',
+      title: 'Корм коту',
+      description: '',
+      tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(),
+      remindPaused: false,
+    },
+    long: {
+      id: 'dev', status: 'todo',
+      title: 'Помыть посуду и протереть стол на кухне, потом пропылесосить в комнате и проверить почту',
+      description: 'Не забыть про плиту и раковину, вынести мусор вечером, покормить кота, полить цветы',
+      tag: 'генеральнаяуборкавесьдом', assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'urgent',
+      dueAt: new Date(Date.now() + 1000 * 60 * 5).toISOString(),
+      remindPaused: false,
+    },
+    empty: {
+      id: 'dev', status: 'todo',
+      title: '', description: '', tag: '',
+      assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'normal',
+      dueAt: null, remindPaused: false,
+    },
+    noTag: {
+      id: 'dev', status: 'todo',
+      title: 'Помыть посуду',
+      description: '',
+      tag: '',
+      assignedTo: 'kitty', createdBy: 'polechka',
+      category: 'household', priority: 'normal',
+      dueAt: new Date(Date.now() + 1000 * 60 * 30).toISOString(),
+      remindPaused: false,
+    },
+    noDesc: {
+      id: 'dev', status: 'todo',
+      title: 'Полить цветы',
+      description: '',
+      tag: 'дом', assignedTo: 'kitty', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: new Date(Date.now() + 1000 * 60 * 30).toISOString(),
+      remindPaused: false,
+    },
+    paused: {
+      id: 'dev', status: 'todo',
+      title: 'Купить корм',
+      description: 'В магазине у дома',
+      tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: null, remindPaused: true,
+    },
+    nodue: {
+      id: 'dev', status: 'todo',
+      title: 'Разобрать шкаф',
+      description: '',
+      tag: 'дом', assignedTo: 'both', createdBy: 'kitty',
+      category: 'household', priority: 'normal',
+      dueAt: null, remindPaused: false,
+    },
+  }
+
+  let currentTaskKey = 'default'
+  let useSkin = true
+
+  function injectAPI(frame) {
+    const doc = frame.contentDocument
+    if (!doc) return
+    // Вставляем стаб до того, как скрипт виджета его использует.
+    // iframe грузит file://, same-origin, поэтому имеем прямой доступ.
+    const s = doc.createElement('script')
+    s.textContent = `
+      window.electronAPI = {
+        closeWidget: () => console.log('[dev] closeWidget'),
+        completeTask: async (id) => { console.log('[dev] completeTask', id); return { ok: true } },
+        postponeTask: async (id) => { console.log('[dev] postponeTask', id); return { ok: true } },
+        requestTask: async () => window.__DEV_TASK,
+        getResource: async () => '',
+        refresh: () => console.log('[dev] refresh'),
+        onTaskUpdate: () => () => {},
+      };
+    `
+    doc.documentElement.appendChild(s)
+  }
+
+  function setTaskInFrame(key) {
+    const frame = document.getElementById('widgetFrame')
+    if (!frame.contentWindow) return
+    frame.contentWindow.__DEV_TASK = TASKS[key]
+    // Если скрипт уже выполнился — дёрнем renderTask через симуляцию task:update
+    if (frame.contentWindow.electronAPI) {
+      const task = TASKS[key]
+      // Вызываем renderTask напрямую через DOM-манипуляцию (повторяем логику)
+      const w = frame.contentWindow
+      const d = w.document
+      const $ = id => d.getElementById(id)
+      if (!$('title')) return // скрипт ещё не выполнился
+      $('tagLine').textContent = task.tag ? '#' + task.tag : ''
+      $('tagLine').style.display = task.tag ? 'inline' : 'none'
+      $('title').textContent = task.title || ''
+      $('description').textContent = task.description || ''
+      $('description').style.display = task.description ? 'block' : 'none'
+      $('toLine').textContent = task.assignedTo ? 'Кому: ' + ({kitty:'Кошечке',polechka:'Полечке',both:'Общей'})[task.assignedTo] : ''
+      $('toLine').style.display = task.assignedTo ? 'block' : 'none'
+      $('fromLine').textContent = task.createdBy ? 'От: ' + ({kitty:'Кошечки',polechka:'Полечки',both:''})[task.createdBy] : ''
+      $('fromLine').style.display = task.createdBy ? 'block' : 'none'
+      $('categoryLine').textContent = task.category ? 'Категория: ' + ({household:'Бытовое',wishlist:'Вишлист'})[task.category] : ''
+      $('categoryLine').style.display = task.category ? 'block' : 'none'
+      $('priorityLine').textContent = task.priority ? 'Приоритет: ' + ({normal:'Обычная',urgent:'Срочная'})[task.priority] : ''
+      $('priorityLine').style.display = task.priority ? 'block' : 'none'
+      let rem = 'Напомню через 5 минут!'
+      if (task.remindPaused) rem = '🔕 напоминания на паузе'
+      else if (task.dueAt) {
+        const dt = new Date(task.dueAt)
+        rem = '⏰ напомню: ' + dt.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      }
+      $('reminder').textContent = rem
+    }
+  }
+
+  function reload() {
+    const frame = document.getElementById('widgetFrame')
+    frame.onload = () => {
+      injectAPI(frame)
+      // Даём время на выполнение скрипта виджета
+      setTimeout(() => {
+        setTaskInFrame(currentTaskKey)
+        if (!useSkin) {
+          frame.contentDocument.body.classList.remove('has-design')
+        }
+      }, 100)
+    }
+    frame.src = 'index.html?taskId=dev&t=' + Date.now()
+  }
+
+  document.getElementById('reload').onclick = reload
+  document.getElementById('taskSelect').onchange = (e) => {
+    currentTaskKey = e.target.value
+    setTaskInFrame(currentTaskKey)
+  }
+  document.getElementById('noSkin').onchange = (e) => {
+    useSkin = e.target.checked
+    const frame = document.getElementById('widgetFrame')
+    if (frame.contentDocument) {
+      if (useSkin) frame.contentDocument.body.classList.add('has-design')
+      else frame.contentDocument.body.classList.remove('has-design')
+    }
+  }
+
+  reload()
+</script>
+</body>
+</html>

@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Comfortaa:wght@400;500;600;700;800&display=swap');
+  /* Локальные шрифты Comfortaa + Caveat — работают оффлайн.
+     Файлы в build/fonts/*.woff2. Заменяют @import Google Fonts. */
+  @import url('../build/fonts/fonts.css');
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -160,165 +162,107 @@
   /* Стикер персонажа в углу убран (v1.5.2) — JS-added <img> дублировал вшитый
      в скин Shadow. Теперь только статичный стикер из скина. */
 
-  /* ─── v2.0.0: shape-outside — текст ОБТЕКАЕТ стикер автоматически ───
-     v2.0.1: координаты exclusion'а выровнены под РЕАЛЬНЫЙ bbox Shadow
-     на скин-картинке (а не на глаз). Как калибровать (для будущих AI-агентов):
-       1. Открой build/widget-design.png (1097×1100) в редакторе, обведи Shadow
-          прямоугольником. Получишь, скажем, x0..x1, y0..y1 в пикселях картинки.
-       2. Переведи в координаты виджета (530×500):
-            wx = x * 530 / 1097,  wy = y * 500 / 1100
-       3. Подставь в формулу ниже (margin-right и width/height должны давать
-          левый край = wx0 - 5px, правый = wx1 + 5px).
-     Текущие значения: Shadow ≈ x=338..430, y=102..223 в виджете.
-     Exclusion: left=328, right=445 → width=117, margin-right = 480 - 445 = 35.
-     Top=95 (margin-top=20 от padding-top 75), height=145 → bottom=240. */
+  /* ─── v2.1.0: подложка пустая, ёжик рисуется отдельно ───
+     Раньше (v2.0.x) подложка widget-design.png содержала ёжика Shadow
+     прямо в картинке, а текст обтекал его через .sticker-exclusion
+     (float: right + shape-outside). Теперь подложка пустая, ёжик —
+     отдельный <img class="shadow-sticker">. Можно двигать через CSS.
+     Координаты по умолчанию: правый верхний угол (как в эталоне). */
   .content {
     position: absolute;
     inset: 0;
     z-index: 5;
     pointer-events: none;
-    padding: 75px 50px 80px 70px;
+    padding: 0;
   }
 
-  /* Зона стикера Shadow — float right, текст в normal flow обтекает её.
-     Без shape-outside: простой прямоугольник надёжнее ellipse — у ellipse
-     по краям зоны текст может заходить на уши/хвост Shadow. */
-  .sticker-exclusion {
-    float: right;
-    width: 117px;
-    height: 145px;
-    margin-top: 20px;
-    margin-right: 35px;
+  /* Ёжик-стикер — position:absolute, координаты из CSS пользователя
+     (генерируются редактором). Дефолт — правый верх. */
+  .shadow-sticker {
+    position: absolute;
+    top: 71px;
+    left: 399px;
+    width: 131px;
+    height: 179px;
+    z-index: 6;
+    pointer-events: none;
+    object-fit: contain;
+  }
+  body:not(.has-design) .shadow-sticker {
+    display: none !important;
   }
 
   /* Заголовок + тег — inline, на одной строке */
-  .header-label {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 16px;
-    font-weight: 700;
-    color: #C2185B;
-    border-bottom: 1.5px solid rgba(194,24,91,0.45);
-    padding-bottom: 1px;
-    display: inline;
-  }
+.header-label {
+  position: absolute;
+  top: 75px;
+  left: 210px;
+  width: 137px;
+}
 
-  .tag-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 12px;
-    font-weight: 800;
-    color: #8B5E83;
-    text-transform: uppercase;
-    display: inline;
-    margin-left: 14px;
-  }
+.tag-line {
+  position: absolute;
+  top: 166px;
+  left: 135px;
+  width: 242px;
+}
 
-  /* Главная задача — inline-block, обтекает стикер */
-  .main-task {
-    font-family: 'Caveat', cursive;
-    font-size: 16px;
-    font-weight: 800;
-    color: #46164b;
-    text-align: center;
-    text-transform: uppercase;
-    background: rgba(255,179,217,0.55);
-    padding: 6px 14px;
-    border-radius: 8px;
-    display: inline-block;
-    max-width: 60%;
-    margin-top: 8px;
-    line-height: 1.25;
-    word-wrap: break-word;
-  }
+.main-task {
+  position: absolute;
+  top: 116px;
+  left: 132px;
+  width: 246px;
+}
 
-  /* Подзадача — normal flow */
-  .subtask {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    color: #8B5E83;
-    text-transform: uppercase;
-    margin-top: 6px;
-    word-wrap: break-word;
-  }
+.subtask {
+  position: absolute;
+  top: 187px;
+  left: 85px;
+  width: 295px;
+}
 
-  /* Кому / От — normal flow, обтекают стикер */
-  .to-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 14px;
-    font-weight: 600;
-    color: #4A2C4D;
-    text-align: right;
-    margin-top: 4px;
-    word-wrap: break-word;
-  }
+.category-line {
+  position: absolute;
+  top: 249px;
+  left: 86px;
+  width: 107px;
+}
 
-  .from-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 14px;
-    font-weight: 600;
-    color: #4A2C4D;
-    text-align: right;
-    margin-top: 4px;
-    word-wrap: break-word;
-  }
+.from-line {
+  position: absolute;
+  top: 256px;
+  left: 400px;
+  width: 101px;
+}
 
-  /* Категория / Приоритет — normal flow, ниже стикера */
-  .category-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 11px;
-    font-weight: 400;
-    color: #4A2C4D;
-    margin-top: 6px;
-    word-wrap: break-word;
-  }
+.to-line {
+  position: absolute;
+  top: 282px;
+  left: 400px;
+  width: 100px;
+}
 
-  .priority-line {
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 15px;
-    font-weight: 600;
-    color: #4A2C4D;
-    margin-top: 4px;
-    word-wrap: break-word;
-  }
+.priority-line {
+  position: absolute;
+  top: 330px;
+  left: 172px;
+  width: 180px;
+}
 
-  /* Напомню — внизу по центру (absolute) */
-  .reminder {
-    position: absolute;
-    bottom: 80px;
-    left: 70px;
-    right: 50px;
-    font-family: 'Comfortaa', sans-serif;
-    font-size: 20px;
-    font-weight: 700;
-    color: #C2185B;
-    text-align: center;
-    word-wrap: break-word;
-  }
+.reminder {
+  position: absolute;
+  top: 350px;
+  left: 120px;
+  width: 271px;
+}
 
-  /* Кнопка ↻ — absolute, правый край виджета.
-     v2.0.1: перенесена ВЫШЕ (bottom 30→110) — раньше висела на васи-ленте
-     и частично за пределами листа. Теперь между «Приоритет:» и «⏰ напомню»,
-     на чистом розовом фоне. Бумага в скине ≈ x=62..489, y=50..476 (виджет 530×500);
-     васи-лента снизу-справа ≈ x=370..483, y=398..477. */
-  .refresh-btn {
-    position: absolute;
-    bottom: 110px;
-    right: 55px;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    border: none;
-    background: rgba(255,255,255,0.6);
-    font-size: 26px;
-    font-family: 'Comfortaa', sans-serif;
-    color: #8B5E83;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    -webkit-app-region: no-drag;
-    pointer-events: auto;
-    cursor: pointer;
-  }
+.refresh-btn {
+  position: absolute;
+  top: 394px;
+  left: 241px;
+  width: 20px;
+  height: 17px;
+}
   .refresh-btn:hover {
     background: rgba(255, 179, 217, 0.7);
   }
@@ -420,7 +364,8 @@
   body.has-design .pin,
   body.has-design .heart,
   body.has-design .hearts,
-  body.has-design .washi-tape {
+  body.has-design .washi-tape,
+  body.has-design .washi-tape-right {
     display: none;
   }
 </style>
@@ -446,10 +391,17 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- v2.0.0: shape-outside — текст обтекает стикер -->
+    <!-- Ёжик-стикер (Shadow для kitty, Sonic для polechka).
+         Раньше был частью скин-картинки, теперь отдельно —
+         можно двигать через CSS .shadow-sticker.
+         v2.1.0: подложка пустая, ёжик рисуется отдельно. -->
+    <img class="shadow-sticker" id="shadowSticker"
+         src="../build/shadow-sticker.png" alt=""
+         style="display:none">
+
+    <!-- Текстовые блоки. v2.1.0: position:absolute (без shape-outside). -->
     <div class="content">
-      <div class="sticker-exclusion"></div>
-      <span class="header-label">Новая задачка!</span>
+      <span class="header-label" id="headerLabel">Новая задачка!</span>
       <span class="tag-line" id="tagLine" style="display:none"></span>
       <div class="main-task" id="title"></div>
       <div class="subtask" id="description" style="display:none"></div>
@@ -520,7 +472,70 @@
     renderTask(task)
   }
 
-  if (TASK_ID) {
+  if (!window.electronAPI) {
+    // Dev-режим: виджет открыт в обычном браузере (без Electron).
+    // Подставляем mock-таск, чтобы можно было видеть раскладку без запуска
+    // приложения. Выбрать сценарий — через ?task= в URL:
+    //   widget/index.html?task=short
+    //   widget/index.html?task=long
+    //   widget/index.html?task=empty
+    //   widget/index.html?task=paused
+    //   widget/index.html?task=nodue
+    //   widget/index.html             (по умолчанию = default)
+    const DEV_TASKS = {
+      default: {
+        id: 'dev', status: 'todo',
+        title: 'Помыть посуду и протереть стол на кухне',
+        description: 'Не забыть про плиту и раковину, вынести мусор вечером',
+        tag: 'кухня', assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'urgent',
+        dueAt: new Date(Date.now() + 1000 * 60 * 30).toISOString(),
+        remindPaused: false,
+      },
+      short: {
+        id: 'dev', status: 'todo',
+        title: 'Корм коту', description: '',
+        tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+        category: 'household', priority: 'normal',
+        dueAt: new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(),
+        remindPaused: false,
+      },
+      long: {
+        id: 'dev', status: 'todo',
+        title: 'Помыть посуду и протереть стол на кухне, потом пропылесосить в комнате и проверить почту',
+        description: 'Не забыть про плиту и раковину, вынести мусор вечером, покормить кота, полить цветы',
+        tag: 'генеральнаяуборкавесьдом', assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'urgent',
+        dueAt: new Date(Date.now() + 1000 * 60 * 5).toISOString(),
+        remindPaused: false,
+      },
+      empty: {
+        id: 'dev', status: 'todo',
+        title: '', description: '', tag: '',
+        assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: false,
+      },
+      paused: {
+        id: 'dev', status: 'todo',
+        title: 'Купить корм', description: 'В магазине у дома',
+        tag: 'питомец', assignedTo: 'polechka', createdBy: 'kitty',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: true,
+      },
+      nodue: {
+        id: 'dev', status: 'todo',
+        title: 'Разобрать шкаф', description: '',
+        tag: 'дом', assignedTo: 'both', createdBy: 'kitty',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: false,
+      },
+    }
+    const devKey = new URLSearchParams(location.search).get('task') || 'default'
+    const devTask = DEV_TASKS[devKey] || DEV_TASKS.default
+    console.log('[dev] mock task:', devKey, devTask)
+    handleTask(devTask)
+  } else if (TASK_ID) {
     window.electronAPI?.requestTask(TASK_ID).then(handleTask).catch(() => {})
     window.electronAPI?.onTaskUpdate(handleTask)
   }
@@ -564,6 +579,14 @@
   })
 
   function renderTask(task) {
+    // Ёжик-стикер: Shadow для kitty, Sonic для polechka (пока только Shadow).
+    // Показываем только если design-скин загрузился (иначе CSS-fallback).
+    const sticker = document.getElementById('shadowSticker')
+    if (sticker) {
+      // Пока только Shadow; для polechka будет Sonic когда нарисуют.
+      sticker.style.display = document.body.classList.contains('has-design') ? 'block' : 'none'
+    }
+
     // #tag — справа в строке заголовка
     const tagLine = document.getElementById('tagLine')
     if (task.tag) {
