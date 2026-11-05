@@ -863,6 +863,26 @@ ipcMain.on('widget:refresh', () => {
   pollWidgets()
 })
 
+// v2.2.0: кнопка-булавка — toggle alwaysOnTop для виджета.
+// Виджет, из которого пришёл запрос, ищется по event.sender в widgetWindows.
+// Возвращает { pinned: boolean } — новое состояние.
+ipcMain.handle('widget:toggle-pin', (event) => {
+  for (const [taskId, widget] of widgetWindows.entries()) {
+    if (widget.webContents === event.sender) {
+      const current = widget.isAlwaysOnTop()
+      const next = !current
+      // 'screen-saver' — высокий уровень, поверх почти всего (кроме меню Пуск).
+      // Альтернативы: 'normal' (по умолчанию), 'floating', 'torn-off-menu',
+      // 'modal-panel', 'pop-up-menu'. 'screen-saver' самый верхний.
+      widget.setAlwaysOnTop(next, 'screen-saver')
+      console.log(`[widget ${taskId}] alwaysOnTop: ${current} → ${next}`)
+      return { pinned: next }
+    }
+  }
+  console.warn('widget:toggle-pin: виджет не найден в widgetWindows')
+  return { pinned: false }
+})
+
 // IPC: отметить задачу выполненной
 ipcMain.handle('complete-task', async (event, taskId) => {
   try {

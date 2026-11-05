@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getResource: (pathname) => ipcRenderer.invoke('get-resource', pathname),
   // Кнопка обновления в углу виджета — триггерит pollWidgets() в main
   refresh: () => ipcRenderer.send('widget:refresh'),
+  // v2.2.0: кнопка-булавка — toggle alwaysOnTop (закрепить поверх окон)
+  togglePin: () => ipcRenderer.invoke('widget:toggle-pin'),
   onTaskUpdate: (callback) => {
     const handler = (_event, task) => callback(task)
     ipcRenderer.on('task:update', handler)
