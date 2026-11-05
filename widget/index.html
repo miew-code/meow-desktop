@@ -14,7 +14,9 @@
     font-family: 'Comfortaa', sans-serif;
     user-select: none;
     overflow: hidden;
-    -webkit-app-region: drag; /* перетаскивание всего окна */
+    /* v2.2.2: убрали -webkit-app-region: drag с body — оно перехватывало
+       ПКМ и показывало системное меню Windows вместо нашего кастомного.
+       Перетаскивание теперь через .widget. */
     /* Шрифт масштабируется с ресайзом. При 530px виджета = 16px.
        При 350px (min) = ~10.5px. */
     font-size: clamp(10px, 3.02cqw, 24px);
@@ -34,6 +36,16 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    /* v2.2.2: перетаскивание окна — за всю .widget. Кнопки и контекстное
+       меню имеют -webkit-app-region: no-drag, чтобы ПКМ на них работал. */
+    -webkit-app-region: drag;
+  }
+  /* no-drag зоны: кнопки и контекстное меню — на них ПКМ показывает
+     наше кастомное меню, не системное Windows. */
+  .widget button,
+  .widget .context-menu,
+  .widget .context-menu * {
+    -webkit-app-region: no-drag;
   }
 
   /* Линии блокнота (фолбэк без скина) */
