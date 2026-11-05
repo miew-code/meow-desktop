@@ -160,35 +160,34 @@
   /* Стикер персонажа в углу убран (v1.5.2) — JS-added <img> дублировал вшитый
      в скин Shadow. Теперь только статичный стикер из скина. */
 
-  /* ─── v2.0.0: shape-outside — текст ОБТЕКАЕТ стикер автоматически ───
-     v2.0.1: координаты exclusion'а выровнены под РЕАЛЬНЫЙ bbox Shadow
-     на скин-картинке (а не на глаз). Как калибровать (для будущих AI-агентов):
-       1. Открой build/widget-design.png (1097×1100) в редакторе, обведи Shadow
-          прямоугольником. Получишь, скажем, x0..x1, y0..y1 в пикселях картинки.
-       2. Переведи в координаты виджета (530×500):
-            wx = x * 530 / 1097,  wy = y * 500 / 1100
-       3. Подставь в формулу ниже (margin-right и width/height должны давать
-          левый край = wx0 - 5px, правый = wx1 + 5px).
-     Текущие значения: Shadow ≈ x=338..430, y=102..223 в виджете.
-     Exclusion: left=328, right=445 → width=117, margin-right = 480 - 445 = 35.
-     Top=95 (margin-top=20 от padding-top 75), height=145 → bottom=240. */
+  /* ─── v2.1.0: подложка пустая, ёжик рисуется отдельно ───
+     Раньше (v2.0.x) подложка widget-design.png содержала ёжика Shadow
+     прямо в картинке, а текст обтекал его через .sticker-exclusion
+     (float: right + shape-outside). Теперь подложка пустая, ёжик —
+     отдельный <img class="shadow-sticker">. Можно двигать через CSS.
+     Координаты по умолчанию: правый верхний угол (как в эталоне). */
   .content {
     position: absolute;
     inset: 0;
     z-index: 5;
     pointer-events: none;
-    padding: 75px 50px 80px 70px;
+    padding: 0;
   }
 
-  /* Зона стикера Shadow — float right, текст в normal flow обтекает её.
-     Без shape-outside: простой прямоугольник надёжнее ellipse — у ellipse
-     по краям зоны текст может заходить на уши/хвост Shadow. */
-  .sticker-exclusion {
-    float: right;
-    width: 117px;
-    height: 145px;
-    margin-top: 20px;
-    margin-right: 35px;
+  /* Ёжик-стикер — position:absolute, координаты из CSS пользователя
+     (генерируются редактором). Дефолт — правый верх. */
+  .shadow-sticker {
+    position: absolute;
+    top: 71px;
+    left: 399px;
+    width: 131px;
+    height: 179px;
+    z-index: 6;
+    pointer-events: none;
+    object-fit: contain;
+  }
+  body:not(.has-design) .shadow-sticker {
+    display: none !important;
   }
 
   /* Заголовок + тег — inline, на одной строке */
@@ -389,9 +388,16 @@
     <div class="washi-tape"></div>
     <div class="washi-tape-right"></div>
 
-    <!-- v2.0.0: shape-outside — текст обтекает стикер -->
+    <!-- Ёжик-стикер (Shadow для kitty, Sonic для polechka).
+         Раньше был частью скин-картинки, теперь отдельно —
+         можно двигать через CSS .shadow-sticker.
+         v2.1.0: подложка пустая, ёжик рисуется отдельно. -->
+    <img class="shadow-sticker" id="shadowSticker"
+         src="../build/shadow-sticker.png" alt=""
+         style="display:none">
+
+    <!-- Текстовые блоки. v2.1.0: position:absolute (без shape-outside). -->
     <div class="content">
-      <div class="sticker-exclusion"></div>
       <span class="header-label" id="headerLabel">Новая задачка!</span>
       <span class="tag-line" id="tagLine" style="display:none"></span>
       <div class="main-task" id="title"></div>
@@ -570,6 +576,14 @@
   })
 
   function renderTask(task) {
+    // Ёжик-стикер: Shadow для kitty, Sonic для polechka (пока только Shadow).
+    // Показываем только если design-скин загрузился (иначе CSS-fallback).
+    const sticker = document.getElementById('shadowSticker')
+    if (sticker) {
+      // Пока только Shadow; для polechka будет Sonic когда нарисуют.
+      sticker.style.display = document.body.classList.contains('has-design') ? 'block' : 'none'
+    }
+
     // #tag — справа в строке заголовка
     const tagLine = document.getElementById('tagLine')
     if (task.tag) {

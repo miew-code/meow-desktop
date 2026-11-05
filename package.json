@@ -1,6 +1,6 @@
 {
   "name": "meow-desktop",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "мяу — десктоп-клиент",
   "author": "miew-code",
   "main": "main.js",
@@ -27,6 +27,7 @@
       "build/icon-tray.png",
       "build/icon-16.png",
       "build/widget-design.png",
+      "build/shadow-sticker.png",
       "package.json"
     ],
     "win": {
