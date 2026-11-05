@@ -1145,16 +1145,17 @@ async function pollWidgets() {
       console.log(`  - id=${t.id} title="${t.title}" assignedTo=${t.assignedTo} createdBy=${t.createdBy} status=${t.status}`)
     }
     // v2.2.1: фильтруем задачи по текущему пользователю.
-    // Виджет открывается только для 'моих' задач: где я исполнитель или создатель.
-    // Если me === 'both' (Общая) — показываем все household задачи.
+    // Виджет открывается только для задач, где исполнитель = я (me) или Общая (both).
+    // Если assignedTo != me и != both (например, polechka когда я kitty) —
+    // НЕ показываем, даже если я создатель задачи.
+    // v2.3.3: пользователь явно попросил — 'не показывать виджеты с исполнителем
+    // полечка, они мне не нужны на моем рабочем пространстве'.
     // Если me === null (не удалось определить) — fallback: показываем все.
-    // v2.2.6: показываем задачи в статусе todo И in_progress (чтобы пользователь
-    // мог взять в работу, потом выполнить — оба действия из виджета).
     const visibleTasks = allTasks
       .filter(t => t.status === 'todo' || t.status === 'in_progress')
       .filter(t => {
-        if (!me || me === 'both') return true
-        return t.assignedTo === me || t.createdBy === me
+        if (!me) return true  // fallback
+        return t.assignedTo === me || t.assignedTo === 'both'
       })
     console.log(`[poll] моих задач (после фильтра по me=${me}): ${visibleTasks.length}`)
     lastTasksCache = visibleTasks
