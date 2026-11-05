@@ -38,10 +38,30 @@
     flex-direction: column;
     /* v2.2.4: -webkit-app-region: drag УБРАН — он перехватывал ПКМ на
        уровне браузера, и webContents.on('context-menu') в main не помогал.
-       Перетаскивание окна теперь через JS mousedown + IPC window:drag. */
-    cursor: grab;
+       Перетаскивание окна теперь через JS mousedown + IPC window:drag.
+       v2.2.8: перетаскивание только за .drag-handle (верхняя зона),
+       не за весь виджет. Это фиксит баг с resize — mousedown только
+       в одной зоне, Windows не думает что тянут за край. */
   }
-  .widget.dragging { cursor: grabbing; }
+  /* Зона перетаскивания — поверх канцелярской кнопки (push-pin) сверху по центру.
+     v2.2.9: пользователь сам выбрал это место — там нарисована кнопка-гвоздик,
+     логично что за неё «висит» записка. Невидимая, курсор grab при наведении.
+     v2.2.10: сдвинули правее и чуть вниз по фидбеку пользователя.
+     v2.2.11: ещё слегка левее — точно на канцелярской кнопке.
+     Размер ~10%×10% (~53×50px при 530×500) — достаточно чтобы захватить. */
+  .drag-handle {
+    position: absolute;
+    top: 1%;
+    left: 48%;
+    width: 10.5%;
+    height: 14%;
+    cursor: grab;
+    z-index: 15;
+    /* Невидимая, но кликабельная */
+    background: transparent;
+    border-radius: 50%;
+  }
+  .drag-handle.dragging { cursor: grabbing; }
   /* Кнопки и контекстное меню — без cursor: grab */
   .widget button,
   .widget .context-menu,
@@ -491,6 +511,11 @@
 </head>
 <body>
   <div class="widget" id="widget">
+    <!-- v2.2.8: зона перетаскивания — верхняя невидимая полоска.
+         mousedown только здесь запускает drag. Везде остальное — клик ПКМ
+         показывает контекстное меню, ничего не двигает. -->
+    <div class="drag-handle" id="dragHandle"></div>
+
     <!-- Дырки от блокнота (фолбэк, скрыто при has-design) -->
     <div class="holes">
       <div class="hole"></div>
@@ -826,16 +851,17 @@
   window.electronAPI?.onToast((msg) => showToast(msg))
 
   // v2.2.4: перетаскивание окна через JS + IPC (вместо -webkit-app-region: drag).
-  // mousedown левой кнопкой на .widget (но не на кнопках) → start drag.
-  // main двигает окно по screen-координатам, пока кнопка не отпущена.
-  const widgetEl = document.getElementById('widget')
+  // v2.2.8: перетаскивание только за .drag-handle (верхняя невидимая полоска).
+  //   mousedown на .drag-handle → start drag. На остальном виджете — НЕТ.
+  //   Это фиксит баг с resize: Windows не думает что тянут за край окна.
+  const dragHandle = document.getElementById('dragHandle')
   let dragging = false
-  widgetEl.addEventListener('mousedown', (e) => {
+  dragHandle.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return // только ЛКМ
-    if (e.target.closest('button')) return // не на кнопках
-    if (e.target.closest('.context-menu')) return // не на меню
+    // Если клик попал на кнопку (refresh, pin) — не запускаем drag
+    if (e.target.closest('button')) return
     dragging = true
-    widgetEl.classList.add('dragging')
+    dragHandle.classList.add('dragging')
     // Шлём смещение клика внутри окна. main сам возьмёт позицию мыши
     // и будет двигать окно так, чтобы позиция клика оставалась под курсором.
     window.electronAPI?.startDrag(e.clientX, e.clientY)
@@ -844,7 +870,7 @@
   document.addEventListener('mouseup', () => {
     if (dragging) {
       dragging = false
-      widgetEl.classList.remove('dragging')
+      dragHandle.classList.remove('dragging')
       window.electronAPI?.endDrag()
     }
   })
