@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>мяу — интерактивный тест resize виджета</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: #1a1a26;
+    color: #ddd;
+    padding: 16px;
+    min-height: 100vh;
+  }
+  h1 { font-size: 16px; margin-bottom: 8px; color: #ff6ec7; }
+  .controls {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 16px;
+    background: #0e0e18;
+    padding: 12px;
+    border-radius: 6px;
+  }
+  .controls label {
+    font-size: 12px;
+    color: #aaa;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .controls input[type="range"] {
+    width: 250px;
+    accent-color: #ff6ec7;
+  }
+  .controls .value {
+    font-size: 14px;
+    color: #ff6ec7;
+    font-weight: 600;
+  }
+  .controls button {
+    background: #2a2a40;
+    color: #ddd;
+    border: 1px solid #4a4a6a;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .controls button:hover { background: #3a3a55; }
+  .info {
+    background: #0e0e18;
+    padding: 12px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: #aaa;
+    max-width: 800px;
+  }
+  .info b { color: #ff6ec7; }
+  .mode-indicator {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    margin-left: 8px;
+  }
+  .mode-full { background: #2d5a2d; color: #b8f5b8; }
+  .mode-compact { background: #5a2d5a; color: #f5b8f5; }
+
+  .stage-wrap {
+    background:
+      linear-gradient(45deg, #2a2a40 25%, transparent 25%),
+      linear-gradient(-45deg, #2a2a40 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #2a2a40 75%),
+      linear-gradient(-45deg, transparent 75%, #2a2a40 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    background-color: #1e1e30;
+    padding: 24px;
+    border-radius: 8px;
+    display: inline-block;
+  }
+  .stage {
+    background: #000;
+    border: 2px dashed #ff6ec7;
+    overflow: hidden;
+    position: relative;
+    resize: both;
+    /* min/max задаём через JS */
+  }
+
+  /* Виджет */
+  .widget {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
+    container-type: size;
+    container-name: widget;
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: clamp(8px, 3.02cqw, 24px);
+    color: #46164b;
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(255, 180, 220, 0.4);
+  }
+  .pin {
+    position: absolute;
+    top: 4%; left: 48%;
+    width: 4%; height: 5%;
+    background: radial-gradient(circle, #FF8FAB, #E63946);
+    border-radius: 50%;
+    z-index: 10;
+  }
+  .pixel-hearts {
+    position: absolute;
+    top: 14%; left: 12%;
+    width: 9%; height: 14%;
+    z-index: 5;
+    background: rgba(255, 110, 199, 0.4);
+    border-radius: 4px;
+  }
+  .shadow-sticker {
+    position: absolute;
+    top: 14.20%; left: 75.28%;
+    width: 24.72%; height: 35.80%;
+    background: #1a1a26;
+    border-radius: 8px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.7em;
+  }
+  .header-label {
+    position: absolute;
+    top: 13.60%; left: 39.25%;
+    width: 25.85%;
+    font-size: 1em; font-weight: 700;
+    color: #C2185B;
+    border-bottom: 1.5px solid rgba(194,24,91,0.45);
+    padding-bottom: 1px;
+  }
+  .tag-line {
+    position: absolute;
+    top: 52.60%; left: 15.66%;
+    width: 68.87%;
+    font-size: 0.75em; font-weight: 800;
+    color: #8B5E83;
+    text-transform: uppercase;
+  }
+  .main-task {
+    position: absolute;
+    top: 17.80%; left: 23.96%;
+    width: 50.57%;
+    font-family: 'Caveat', cursive;
+    font-size: 1em; font-weight: 800;
+    color: #46164b;
+    text-align: center;
+    text-transform: uppercase;
+    background: rgba(255,179,217,0.55);
+    padding: 0.4em 0.9em;
+    border-radius: 0.5em;
+    line-height: 1.25;
+    word-wrap: break-word;
+  }
+  .subtask {
+    position: absolute;
+    top: 38.40%; left: 13.21%;
+    width: 60.38%;
+    font-size: 0.69em; font-weight: 600;
+    color: #8B5E83;
+    text-transform: uppercase;
+  }
+  .to-line, .from-line {
+    position: absolute;
+    font-size: 0.875em; font-weight: 600;
+    color: #4A2C4D;
+    text-align: right;
+  }
+  .from-line { top: 56.20%; left: 61.13%; width: 21.70%; }
+  .to-line { top: 61.00%; left: 59.81%; width: 23.21%; }
+  .category-line {
+    position: absolute;
+    top: 66.00%; left: 13.40%;
+    width: 39.81%;
+    font-size: 0.69em; font-weight: 400;
+    color: #4A2C4D;
+  }
+  .priority-line {
+    position: absolute;
+    top: 60.80%; left: 13.02%;
+    width: 37.55%;
+    font-size: 0.94em; font-weight: 600;
+    color: #4A2C4D;
+  }
+  .reminder {
+    position: absolute;
+    top: 81.80%; left: 17.74%;
+    width: 56.79%;
+    font-size: 1.25em; font-weight: 700;
+    color: #C2185B;
+    text-align: center;
+  }
+  .refresh-btn {
+    position: absolute;
+    top: 88.40%; left: 47.36%;
+    width: 5.09%; height: 5.20%;
+    font-size: 1.625em;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.6);
+    color: #8B5E83;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+
+  /* === КОМПАКТНЫЙ РЕЖИМ — через @container query ===
+     Срабатывает автоматически когда ширина .widget < 350px. */
+  @container widget (max-width: 350px) {
+    .widget {
+      /* compact mode — добавляем класс через JS тоже, но @container надёжнее */
+    }
+    /* Скрываем лишнее */
+    .tag-line, .subtask, .from-line, .to-line,
+    .category-line, .priority-line, .pixel-hearts {
+      display: none !important;
+    }
+    /* Ёжик — меньше, в углу */
+    .shadow-sticker {
+      top: 4% !important;
+      left: 78% !important;
+      width: 18% !important;
+      height: 22% !important;
+    }
+    /* main-task — по центру, крупнее */
+    .main-task {
+      top: 30% !important;
+      left: 10% !important;
+      width: 80% !important;
+      font-size: 1.3em !important;
+    }
+    /* header-label — сверху по центру */
+    .header-label {
+      top: 8% !important;
+      left: 25% !important;
+      width: 50% !important;
+      text-align: center !important;
+      border-bottom: none !important;
+      font-size: 0.85em !important;
+    }
+    /* reminder — внизу */
+    .reminder {
+      top: 78% !important;
+      left: 5% !important;
+      width: 90% !important;
+      font-size: 1em !important;
+    }
+    /* refresh-btn — в углу, меньше */
+    .refresh-btn {
+      top: 90% !important;
+      left: 88% !important;
+      width: 8% !important;
+      height: 8% !important;
+      font-size: 1.2em !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <h1>🌸 Интерактивный тест resize виджета — meow-desktop</h1>
+
+  <div class="info">
+    Тяни ползунок — размер виджета меняется от 200 до 530 пикселей.
+    При <b>ширине &lt; 350px</b> автоматически включается <b>компактный режим</b>:
+    скрыты тег/подзадача/от/кому/категория/приоритет, остались только
+    заголовок, задача, ёжик, напоминание, кнопка ↻.
+    <br>Также можно <b>тянуть за правый нижний угол</b> виджета (resize-handle).
+  </div>
+
+  <div class="controls">
+    <label>
+      <span>Размер: <span class="value" id="sizeValue">530×500</span></span>
+      <input type="range" id="sizeSlider" min="200" max="530" value="530">
+    </label>
+    <label>
+      <span>Режим: <span class="mode-indicator mode-full" id="modeIndicator">ПОЛНЫЙ</span></span>
+    </label>
+    <button id="btnReset">Сбросить (530×500)</button>
+    <button id="btn350">350×350</button>
+    <button id="btn280">280×280 (компакт)</button>
+    <button id="btn200">200×200 (минимум)</button>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="stage" id="stage" style="width: 530px; height: 500px;">
+      <div class="widget" id="widget">
+        <div class="pin"></div>
+        <div class="pixel-hearts"></div>
+        <div class="shadow-sticker">ёжик</div>
+        <span class="header-label">Новая задачка!</span>
+        <span class="tag-line">#КУХНЯ</span>
+        <div class="main-task">Помыть посуду и протереть стол на кухне</div>
+        <div class="subtask">подзадача текст</div>
+        <div class="from-line">От: Полечки</div>
+        <div class="to-line">Кому: Кошечке</div>
+        <div class="category-line">Категория: Бытовое</div>
+        <div class="priority-line">Приоритет: Срочная</div>
+        <div class="reminder">⏰ напомню: 06.11, 14:00</div>
+        <button class="refresh-btn">↻</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const stage = document.getElementById('stage')
+  const slider = document.getElementById('sizeSlider')
+  const sizeValue = document.getElementById('sizeValue')
+  const modeIndicator = document.getElementById('modeIndicator')
+  const widget = document.getElementById('widget')
+
+  function updateMode() {
+    const w = stage.offsetWidth
+    if (w < 350) {
+      modeIndicator.textContent = 'КОМПАКТНЫЙ'
+      modeIndicator.className = 'mode-indicator mode-compact'
+    } else {
+      modeIndicator.textContent = 'ПОЛНЫЙ'
+      modeIndicator.className = 'mode-indicator mode-full'
+    }
+  }
+
+  function setSize(w, h) {
+    stage.style.width = w + 'px'
+    stage.style.height = h + 'px'
+    slider.value = w
+    sizeValue.textContent = w + '×' + h
+    updateMode()
+  }
+
+  slider.addEventListener('input', () => {
+    const w = parseInt(slider.value)
+    // Пропорция 530:500 = 1.06, сохраняем
+    const h = Math.round(w / 1.06)
+    setSize(w, h)
+  })
+
+  document.getElementById('btnReset').onclick = () => setSize(530, 500)
+  document.getElementById('btn350').onclick = () => setSize(350, 331)
+  document.getElementById('btn280').onclick = () => setSize(280, 264)
+  document.getElementById('btn200').onclick = () => setSize(200, 188)
+
+  // Если пользователь тянет за угол (resize: both) — обновим слайдер
+  const ro = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const w = Math.round(entry.contentRect.width)
+      const h = Math.round(entry.contentRect.height)
+      slider.value = w
+      sizeValue.textContent = w + '×' + h
+      updateMode()
+    }
+  })
+  ro.observe(stage)
+
+  updateMode()
+</script>
+</body>
+</html>
