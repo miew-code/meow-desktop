@@ -915,11 +915,14 @@ function createWidget(taskId, initialTask) {
     })
 
     const menu = Menu.buildFromTemplate(items)
-    // point — это экранные координаты курсора относительно окна.
-    // Если point не пришёл (на некоторых платформах), fallback на центр.
-    const x = point?.x ?? Math.floor(widget.getBounds().width / 2)
-    const y = point?.y ?? Math.floor(widget.getBounds().height / 2)
-    menu.popup({ window: widget, x, y })
+    // point из 'system-context-menu' — это ЭКРАННЫЕ координаты курсора.
+    // menu.popup ждёт координаты ОТНОСИТЕЛЬНО окна. Вычитаем позицию окна.
+    // Иначе меню появлялось со смещением — был пустой отступ между
+    // курсором и меню (особенно заметно при клике у края виджета).
+    const bounds = widget.getBounds()
+    const x = (point?.x ?? 0) - bounds.x
+    const y = (point?.y ?? 0) - bounds.y
+    menu.popup({ window: widget, x: Math.max(0, x), y: Math.max(0, y) })
   })
 
   widgetWindows.set(taskId, widget)
