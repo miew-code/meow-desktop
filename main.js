@@ -818,9 +818,12 @@ function createWidget(taskId, initialTask) {
     transparent: true,
     // v2.2.5: resizable убран — Windows показывал resize-рамку при mousedown
     // в прозрачных зонах, и виджет «увеличивался» при перетаскивании.
-    // Свой resize-handle в углу (через CSS + JS) — пока не делаем, можно
-    // добавить позже если понадобится.
+    // v2.2.6: + maximizable:false + thickFrame:false — Windows мог
+    // показывать resize-рамку на transparent окнах даже при resizable:false.
+    // thickFrame убирает WS_THICKFRAME стиль — без него resize-зоны нет.
     resizable: false,
+    maximizable: false,
+    thickFrame: false,
     // не alwaysOnTop: виджеты живут на рабочем столе, а не поверх всех окон
     skipTaskbar: true,
     show: false,
@@ -873,28 +876,40 @@ function createWidget(taskId, initialTask) {
   // срабатывает в main, независимо от drag-зон.
   widget.webContents.on('context-menu', (event, params) => {
     event.preventDefault()
-    const menu = Menu.buildFromTemplate([
-      {
+    // v2.2.6: динамическое меню в зависимости от статуса задачи.
+    // todo → только 'Взять в работу' + 'Отложить' + 'Убрать'.
+    //   Кнопки 'Выполнено' НЕТ — пока не взята в работу.
+    // in_progress → только 'Выполнено' + 'Отложить' + 'Убрать'.
+    //   Кнопки 'Взять в работу' НЕТ — уже в работе.
+    const task = lastTasksCache.find(t => String(t.id) === String(taskId))
+    const status = task?.status || 'todo'
+    const isInProgress = status === 'in_progress'
+
+    const items = []
+    if (!isInProgress) {
+      // todo — показываем 'Взять в работу', 'Выполнено' скрыто
+      items.push({
+        label: '▶️ Взять в работу',
+        click: () => startTaskFromWidget(taskId, widget),
+      })
+    } else {
+      // in_progress — показываем 'Выполнено', 'Взять в работу' скрыто
+      items.push({
         label: '✓ Выполнено',
-        click: () => {
-          // Полная логика: PATCH /api/tasks/:id {status:'done'} + pollWidgets
-          completeTaskFromWidget(taskId, widget)
-        },
-      },
-      {
-        label: '⏰ Отложить на 30 мин',
-        click: () => {
-          postponeTaskFromWidget(taskId, widget)
-        },
-      },
-      { type: 'separator' },
-      {
-        label: '🚪 Убрать со стола',
-        click: () => {
-          widget.close()
-        },
-      },
-    ])
+        click: () => completeTaskFromWidget(taskId, widget),
+      })
+    }
+    items.push({
+      label: '⏰ Отложить на 30 мин',
+      click: () => postponeTaskFromWidget(taskId, widget),
+    })
+    items.push({ type: 'separator' })
+    items.push({
+      label: '🚪 Убрать со стола',
+      click: () => widget.close(),
+    })
+
+    const menu = Menu.buildFromTemplate(items)
     menu.popup({ window: widget, x: params.x, y: params.y })
   })
 
@@ -904,6 +919,25 @@ function createWidget(taskId, initialTask) {
 // v2.2.3: хелперы для контекстного меню из main process.
 // Дублируют логику IPC complete-task / postpone-task, но вызываются
 // напрямую из menu.popup.
+
+// v2.2.6: взять задачу в работу — PATCH status:in_progress.
+async function startTaskFromWidget(taskId, widget) {
+  try {
+    const r = await api(`/api/tasks?id=${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'in_progress' }),
+    })
+    if (r.ok) {
+      pollWidgets() // пушит свежий status в виджет через task:update
+    } else {
+      widget.webContents.send('widget:toast', 'не получилось взять в работу 😿')
+    }
+  } catch (e) {
+    widget.webContents.send('widget:toast', 'не получилось взять в работу 😿')
+  }
+}
+
 async function completeTaskFromWidget(taskId, widget) {
   try {
     const r = await api(`/api/tasks?id=${taskId}`, {
@@ -1086,30 +1120,33 @@ async function pollWidgets() {
     // Виджет открывается только для 'моих' задач: где я исполнитель или создатель.
     // Если me === 'both' (Общая) — показываем все household задачи.
     // Если me === null (не удалось определить) — fallback: показываем все.
-    const todoTasks = (j.tasks || [])
-      .filter(t => t.status === 'todo')
+    // v2.2.6: показываем задачи в статусе todo И in_progress (чтобы пользователь
+    // мог взять в работу, потом выполнить — оба действия из виджета).
+    const visibleTasks = (j.tasks || [])
+      .filter(t => t.status === 'todo' || t.status === 'in_progress')
       .filter(t => {
         if (!me || me === 'both') return true
         return t.assignedTo === me || t.createdBy === me
       })
-    lastTasksCache = todoTasks
+    lastTasksCache = visibleTasks
 
-    // Создать виджеты для новых todo-задач
-    for (const task of todoTasks) {
+    // Создать виджеты для новых задач (todo или in_progress)
+    for (const task of visibleTasks) {
       if (!widgetWindows.has(task.id)) {
         createWidget(task.id, task)
       }
     }
 
-    // Закрыть виджеты для задач, которые больше не в todo + пушить обновления
+    // Закрыть виджеты для задач, которые больше не в todo/in_progress
+    // (т.е. выполнены или удалены) + пушить обновления в оставшиеся.
     for (const [taskId, win] of widgetWindows) {
-      const stillTodo = todoTasks.find(t => String(t.id) === String(taskId))
-      if (!stillTodo) {
+      const stillVisible = visibleTasks.find(t => String(t.id) === String(taskId))
+      if (!stillVisible) {
         win.close()
         widgetWindows.delete(taskId)
       } else if (!win.webContents.isLoading()) {
         // B10: пушим актуальные данные в уже загруженный виджет
-        win.webContents.send('task:update', stillTodo)
+        win.webContents.send('task:update', stillVisible)
       }
     }
   } catch (e) {
