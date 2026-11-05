@@ -589,8 +589,10 @@
   // Запрашиваем свой таск из кэша main при старте, и слушаем обновления
   function handleTask(task) {
     document.getElementById('refreshBtn')?.classList.remove('spinning')
-    if (!task || task.status !== 'todo') {
+    if (!task || (task.status !== 'todo' && task.status !== 'in_progress')) {
       // задачу выполнили/удалили — main сам закроет виджет, но подстрахуемся
+      // v2.2.7: in_progress тоже валиден — виджет остаётся, чтобы можно
+      // было нажать 'Выполнено' из контекстного меню.
       window.electronAPI?.closeWidget()
       return
     }

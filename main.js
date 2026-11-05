@@ -821,8 +821,11 @@ function createWidget(taskId, initialTask) {
     // v2.2.6: + maximizable:false + thickFrame:false — Windows мог
     // показывать resize-рамку на transparent окнах даже при resizable:false.
     // thickFrame убирает WS_THICKFRAME стиль — без него resize-зоны нет.
+    // v2.2.7: + fullscreenable:false (на всякий).
     resizable: false,
     maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
     thickFrame: false,
     // не alwaysOnTop: виджеты живут на рабочем столе, а не поверх всех окон
     skipTaskbar: true,
@@ -845,6 +848,13 @@ function createWidget(taskId, initialTask) {
   widget.on('minimize', () => {
     widget.restore()
   })
+
+  // v2.2.7: программно ещё раз отключаем resize после создания.
+  // На Windows опции BrowserWindow иногда не применяются полностью,
+  // setResizable(false) гарантированно убирает WS_THICKFRAME.
+  widget.setResizable(false)
+  widget.setMaximizable(false)
+  widget.setMinimizable(false)
 
   widget.loadFile(path.join(__dirname, 'widget', 'index.html'), {
     query: { taskId: String(taskId) },
