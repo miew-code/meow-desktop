@@ -35,11 +35,14 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 }
 app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
-    mainWindow.focus()
-  }
+  // v2.2.10: при повторном запуске (клик по иконке в панели задач когда
+  // приложение уже работает) — показываем главное окно + все активные виджеты.
+  showApp()
+})
+
+app.on('activate', () => {
+  // v2.2.10: macOS dock click — тоже показать всё приложение.
+  showApp()
 })
 
 // Автозапуск — с защитой от ошибок (не крашим если не работает)
@@ -1134,17 +1137,36 @@ async function pollWidgets() {
     // Если me === null (не удалось определить) — fallback: показываем все.
     // v2.2.6: показываем задачи в статусе todo И in_progress (чтобы пользователь
     // мог взять в работу, потом выполнить — оба действия из виджета).
-    const visibleTasks = (j.tasks || [])
+    const myTasks = (j.tasks || [])
       .filter(t => t.status === 'todo' || t.status === 'in_progress')
       .filter(t => {
         if (!me || me === 'both') return true
         return t.assignedTo === me || t.createdBy === me
       })
-    lastTasksCache = visibleTasks
+    lastTasksCache = myTasks
 
-    // Создать виджеты для новых задач (todo или in_progress)
-    for (const task of visibleTasks) {
-      if (!widgetWindows.has(task.id)) {
+    // v2.2.10: виджеты открываются автоматически ТОЛЬКО для:
+    //   - urgent задач (приоритет 'срочная')
+    //   - normal задач с dueAt в ближайшие 24 часа
+    // Остальные (normal без дедлайна или с далёким дедлайном) — в кэше,
+    // но виджеты не открываются автоматически. Их можно открыть через
+    // tray → 'Показать все виджеты'.
+    // Уже открытые виджеты НЕ закрываем (если пользователь сам открыл —
+    // пусть висит, пока не выполнит или не закроет вручную).
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const shouldAutoOpen = (t) => {
+      if (t.priority === 'urgent') return true
+      if (t.dueAt) {
+        const due = new Date(t.dueAt).getTime()
+        const diff = due - Date.now()
+        return diff < DAY_MS  // дедлайн в ближайшие 24ч (включая просроченные)
+      }
+      return false
+    }
+
+    // Создать виджеты только для подходящих задач (если ещё не открыты)
+    for (const task of myTasks) {
+      if (!widgetWindows.has(task.id) && shouldAutoOpen(task)) {
         createWidget(task.id, task)
       }
     }
@@ -1152,7 +1174,7 @@ async function pollWidgets() {
     // Закрыть виджеты для задач, которые больше не в todo/in_progress
     // (т.е. выполнены или удалены) + пушить обновления в оставшиеся.
     for (const [taskId, win] of widgetWindows) {
-      const stillVisible = visibleTasks.find(t => String(t.id) === String(taskId))
+      const stillVisible = myTasks.find(t => String(t.id) === String(taskId))
       if (!stillVisible) {
         win.close()
         widgetWindows.delete(taskId)
@@ -1177,22 +1199,15 @@ async function buildTrayMenu() {
   return Menu.buildFromTemplate([
     {
       label: 'Показать',
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show()
-          mainWindow.focus()
-        }
-      },
+      click: () => showApp(),
     },
     {
       label: 'Скрыть',
-      click: () => {
-        if (mainWindow) mainWindow.hide()
-      },
+      click: () => hideApp(),
     },
     { type: 'separator' },
     {
-      label: 'Показать виджеты',
+      label: 'Показать все виджеты',
       click: () => {
         // Принудительно открыть виджеты для всех todo-задач из кэша.
         // Если виджет уже открыт — показать его (вдруг был свёрнут/скрыт).
@@ -1267,19 +1282,47 @@ async function createTray() {
   tray.on('click', () => {
     if (!mainWindow) return
     if (mainWindow.isVisible()) {
-      mainWindow.hide()
+      hideApp()
     } else {
-      mainWindow.show()
-      mainWindow.focus()
+      showApp()
     }
   })
 
   tray.on('double-click', () => {
-    if (mainWindow) {
-      mainWindow.show()
-      mainWindow.focus()
-    }
+    showApp()
   })
+}
+
+// v2.2.10: показать всё приложение — главное окно + все активные виджеты.
+// Вызывается из tray (click/double-click), tray-меню 'Показать', и при
+// активации приложения из панели задач.
+function showApp() {
+  if (mainWindow) {
+    mainWindow.show()
+    mainWindow.focus()
+  }
+  // Показываем все активные виджеты (для которых есть окно в widgetWindows).
+  // Если виджет был скрыт (через 'Убрать со стола' или как-то ещё) —
+  // он не в widgetWindows, и не покажется. Чтобы вернуть скрытые —
+  // есть пункт tray-меню 'Показать все виджеты'.
+  for (const [, widget] of widgetWindows) {
+    if (!widget.isDestroyed() && !widget.isVisible()) {
+      widget.show()
+    }
+  }
+}
+
+// Скрыть всё приложение — главное окно + все НЕ закреплённые виджеты.
+// Закреплённые виджеты (alwaysOnTop=true) остаются видимыми — пользователь
+// явно попросил их держать поверх всех окон.
+// Вызывается из tray (click при видимом окне) и tray-меню 'Скрыть'.
+function hideApp() {
+  if (mainWindow) mainWindow.hide()
+  for (const [, widget] of widgetWindows) {
+    if (!widget.isDestroyed() && widget.isVisible() && !widget.isAlwaysOnTop()) {
+      widget.hide()
+    }
+  }
 }
 
 // ─── App lifecycle ───
@@ -1323,13 +1366,6 @@ app.on('window-all-closed', (event) => {
     return
   }
   event.preventDefault()
-})
-
-app.on('activate', () => {
-  if (mainWindow) {
-    mainWindow.show()
-    mainWindow.focus()
-  }
 })
 
 app.on('before-quit', () => {

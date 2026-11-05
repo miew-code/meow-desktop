@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>мяу — варианты минимального размера виджета</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: #1a1a26;
+    color: #ddd;
+    padding: 16px;
+    min-height: 100vh;
+  }
+  h1 { font-size: 16px; margin-bottom: 8px; color: #ff6ec7; }
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+  .controls button {
+    background: #2a2a40;
+    color: #ddd;
+    border: 1px solid #4a4a6a;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .controls button.active {
+    background: #ff6ec7;
+    color: #1a1a26;
+    border-color: #ff6ec7;
+    font-weight: 600;
+  }
+  .controls label {
+    font-size: 12px;
+    color: #aaa;
+  }
+  .info {
+    background: #0e0e18;
+    padding: 12px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: #aaa;
+  }
+  .info b { color: #ff6ec7; }
+  .stage-wrap {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .stage-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .stage-col-label {
+    font-size: 12px;
+    color: #aaa;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .stage {
+    background: #000;
+    border: 1px solid #333;
+    overflow: hidden;
+    position: relative;
+    /* Сами размеры задаются через .stage-A/B/C */
+  }
+  /* ВАРИАНТЫ:
+     A — 350×420 (минимум как сейчас)
+     B — 280×280 (квадрат)
+     C — 200×200 (совсем маленький) */
+  .stage-A { width: 350px; height: 420px; }
+  .stage-B { width: 280px; height: 280px; }
+  .stage-C { width: 200px; height: 200px; }
+  .stage-current { width: 530px; height: 500px; }
+
+  /* Виджет — копия стилей из widget/index.html, но с container-type: size
+     и font-size: clamp(...) через cqw — масштабируется. */
+  .widget {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(255, 180, 220, 0.4);
+    container-type: size;
+    container-name: widget;
+    font-family: 'Comfortaa', system-ui, sans-serif;
+    font-size: clamp(8px, 3.02cqw, 24px);
+    color: #46164b;
+  }
+  .widget-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Заглушка подложки — розовый фон */
+    background: linear-gradient(180deg, #FFF5F7 0%, #FFE8F0 100%);
+  }
+  /* Декор — стилизованный (без PNG, для теста) */
+  .pin {
+    position: absolute;
+    top: 4%;
+    left: 48%;
+    width: 4%;
+    height: 5%;
+    background: radial-gradient(circle, #FF8FAB, #E63946);
+    border-radius: 50%;
+    z-index: 10;
+  }
+  .pixel-hearts {
+    position: absolute;
+    top: 14%;
+    left: 12%;
+    width: 9%;
+    height: 14%;
+    z-index: 5;
+    background: rgba(255, 110, 199, 0.3);
+    border-radius: 4px;
+  }
+  .shadow-sticker {
+    position: absolute;
+    top: 14.20%;
+    left: 75.28%;
+    width: 24.72%;
+    height: 35.80%;
+    background: #1a1a26;
+    border-radius: 8px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.7em;
+    text-align: center;
+    padding: 4%;
+  }
+  /* Текстовые блоки — координаты из widget/index.html в % */
+  .header-label {
+    position: absolute;
+    top: 13.60%;
+    left: 39.25%;
+    width: 25.85%;
+    font-size: 1em;
+    font-weight: 700;
+    color: #C2185B;
+    border-bottom: 1.5px solid rgba(194,24,91,0.45);
+    padding-bottom: 1px;
+  }
+  .tag-line {
+    position: absolute;
+    top: 52.60%;
+    left: 15.66%;
+    width: 68.87%;
+    font-size: 0.75em;
+    font-weight: 800;
+    color: #8B5E83;
+    text-transform: uppercase;
+  }
+  .main-task {
+    position: absolute;
+    top: 17.80%;
+    left: 23.96%;
+    width: 50.57%;
+    font-family: 'Caveat', cursive;
+    font-size: 1em;
+    font-weight: 800;
+    color: #46164b;
+    text-align: center;
+    text-transform: uppercase;
+    background: rgba(255,179,217,0.55);
+    padding: 0.4em 0.9em;
+    border-radius: 0.5em;
+    line-height: 1.25;
+    word-wrap: break-word;
+  }
+  .subtask {
+    position: absolute;
+    top: 38.40%;
+    left: 13.21%;
+    width: 60.38%;
+    font-size: 0.69em;
+    font-weight: 600;
+    color: #8B5E83;
+    text-transform: uppercase;
+  }
+  .to-line, .from-line {
+    position: absolute;
+    font-size: 0.875em;
+    font-weight: 600;
+    color: #4A2C4D;
+    text-align: right;
+  }
+  .from-line { top: 56.20%; left: 61.13%; width: 21.70%; }
+  .to-line { top: 61.00%; left: 59.81%; width: 23.21%; }
+  .category-line {
+    position: absolute;
+    top: 66.00%;
+    left: 13.40%;
+    width: 39.81%;
+    font-size: 0.69em;
+    font-weight: 400;
+    color: #4A2C4D;
+  }
+  .priority-line {
+    position: absolute;
+    top: 60.80%;
+    left: 13.02%;
+    width: 37.55%;
+    font-size: 0.94em;
+    font-weight: 600;
+    color: #4A2C4D;
+  }
+  .reminder {
+    position: absolute;
+    top: 81.80%;
+    left: 17.74%;
+    width: 56.79%;
+    font-size: 1.25em;
+    font-weight: 700;
+    color: #C2185B;
+    text-align: center;
+  }
+  .refresh-btn {
+    position: absolute;
+    top: 88.40%;
+    left: 47.36%;
+    width: 5.09%;
+    height: 5.20%;
+    font-size: 1.625em;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.6);
+    color: #8B5E83;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <h1>🌸 Варианты минимального размера виджета — meow-desktop</h1>
+
+  <div class="controls">
+    <label>Показать:</label>
+    <button data-show="all" class="active">Все варианты</button>
+    <button data-show="current">Только текущий (530×500)</button>
+    <button data-show="A">Только A (350×420)</button>
+    <button data-show="B">Только B (280×280)</button>
+    <button data-show="C">Только C (200×200)</button>
+  </div>
+
+  <div class="info">
+    Все элементы в <b>%</b> от размера виджета, шрифт через <b>cqw</b> (1% ширины).
+    При уменьшении всё масштабируется пропорционально.
+    <br>Текст задачи: «Помыть посуду и протереть стол на кухне» — посмотри как читается при разных размерах.
+  </div>
+
+  <div class="stage-wrap" id="stageWrap">
+
+    <div class="stage-col" data-variant="current">
+      <div class="stage-col-label">Текущий — 530×500 (макс)</div>
+      <div class="stage stage-current">
+        <div class="widget">
+          <div class="widget-bg"></div>
+          <div class="pin"></div>
+          <div class="pixel-hearts"></div>
+          <div class="shadow-sticker">ёжик</div>
+          <span class="header-label">Новая задачка!</span>
+          <span class="tag-line">#КУХНЯ</span>
+          <div class="main-task">Помыть посуду и протереть стол на кухне</div>
+          <div class="subtask">подзадача текст</div>
+          <div class="from-line">От: Полечки</div>
+          <div class="to-line">Кому: Кошечке</div>
+          <div class="category-line">Категория: Бытовое</div>
+          <div class="priority-line">Приоритет: Срочная</div>
+          <div class="reminder">⏰ напомню: 06.11, 14:00</div>
+          <button class="refresh-btn">↻</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-col" data-variant="A">
+      <div class="stage-col-label">A — 350×420 (как сейчас min)</div>
+      <div class="stage stage-A">
+        <div class="widget">
+          <div class="widget-bg"></div>
+          <div class="pin"></div>
+          <div class="pixel-hearts"></div>
+          <div class="shadow-sticker">ёжик</div>
+          <span class="header-label">Новая задачка!</span>
+          <span class="tag-line">#КУХНЯ</span>
+          <div class="main-task">Помыть посуду и протереть стол на кухне</div>
+          <div class="subtask">подзадача текст</div>
+          <div class="from-line">От: Полечки</div>
+          <div class="to-line">Кому: Кошечке</div>
+          <div class="category-line">Категория: Бытовое</div>
+          <div class="priority-line">Приоритет: Срочная</div>
+          <div class="reminder">⏰ напомню: 06.11, 14:00</div>
+          <button class="refresh-btn">↻</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-col" data-variant="B">
+      <div class="stage-col-label">B — 280×280 (квадрат)</div>
+      <div class="stage stage-B">
+        <div class="widget">
+          <div class="widget-bg"></div>
+          <div class="pin"></div>
+          <div class="pixel-hearts"></div>
+          <div class="shadow-sticker">ёжик</div>
+          <span class="header-label">Новая задачка!</span>
+          <span class="tag-line">#КУХНЯ</span>
+          <div class="main-task">Помыть посуду и протереть стол на кухне</div>
+          <div class="subtask">подзадача текст</div>
+          <div class="from-line">От: Полечки</div>
+          <div class="to-line">Кому: Кошечке</div>
+          <div class="category-line">Категория: Бытовое</div>
+          <div class="priority-line">Приоритет: Срочная</div>
+          <div class="reminder">⏰ напомню: 06.11, 14:00</div>
+          <button class="refresh-btn">↻</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-col" data-variant="C">
+      <div class="stage-col-label">C — 200×200 (минимум)</div>
+      <div class="stage stage-C">
+        <div class="widget">
+          <div class="widget-bg"></div>
+          <div class="pin"></div>
+          <div class="pixel-hearts"></div>
+          <div class="shadow-sticker">ёжик</div>
+          <span class="header-label">Новая задачка!</span>
+          <span class="tag-line">#КУХНЯ</span>
+          <div class="main-task">Помыть посуду и протереть стол на кухне</div>
+          <div class="subtask">подзадача текст</div>
+          <div class="from-line">От: Полечки</div>
+          <div class="to-line">Кому: Кошечке</div>
+          <div class="category-line">Категория: Бытовое</div>
+          <div class="priority-line">Приоритет: Срочная</div>
+          <div class="reminder">⏰ напомню: 06.11, 14:00</div>
+          <button class="refresh-btn">↻</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  document.querySelectorAll('.controls button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'))
+      btn.classList.add('active')
+      const show = btn.dataset.show
+      document.querySelectorAll('.stage-col').forEach(col => {
+        const v = col.dataset.variant
+        if (show === 'all') col.style.display = 'flex'
+        else col.style.display = (v === show) ? 'flex' : 'none'
+      })
+    }
+  })
+</script>
+</body>
+</html>
