@@ -1318,7 +1318,8 @@ function showApp() {
     mainWindow.focus()
   }
   // Показываем все существующие виджеты (для которых есть окно в widgetWindows).
-  // Если виджет скрыт за другими окнами — show() + focus() поднимет его.
+  // Если виджет скрыт за другими окнами — show() + moveTop() + focus()
+  // поднимет его наверх.
   // НОВЫЕ виджеты НЕ создаём — пользователь не просил открывать все задачи.
   // Если виджетов нет, но они нужны — tray → 'Показать все виджеты'.
   for (const [, widget] of widgetWindows) {
@@ -1326,6 +1327,15 @@ function showApp() {
       if (!widget.isVisible()) {
         widget.show()
       }
+      // v2.3.6: moveTop() — поднимает окно поверх других на Windows.
+      // show()+focus() может не сработать если окно уже видимо, но за другими.
+      // Также трюк: setAlwaysOnTop(true) → setAlwaysOnTop(false) поднимает окно.
+      const wasAlwaysOnTop = widget.isAlwaysOnTop()
+      if (!wasAlwaysOnTop) {
+        widget.setAlwaysOnTop(true)
+        widget.setAlwaysOnTop(false)
+      }
+      widget.moveTop()
       widget.focus()
     }
   }
