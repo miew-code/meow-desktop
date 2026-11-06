@@ -11,7 +11,7 @@
 https://miew.ru. Борда — отдельный репозиторий meow-app (Next.js), там свой
 сервер и свой CI; меняй их отдельно и согласованно.
 
-- Стек: Electron 33 (portable exe, без инсталлятора), **vanilla JS/HTML/CSS** —
+- Стек: Electron 33 (portable exe, без инсталлятора; uninstall — tray «Уборка»), **vanilla JS/HTML/CSS** —
   без TypeScript, без React. electron-builder 25 — сборка в один exe.
 - Что внутри: главное окно (обёртка борды, кастомный titlebar) + tray-меню +
   виджеты задач на рабочий стол (`widget/`) + окно первого входа (`login/`) +
@@ -49,6 +49,8 @@ https://miew.ru. Борда — отдельный репозиторий meow-a
    main.js, preload или HTML.
 4. Все окна: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`;
    в preload — только `contextBridge` + `ipcRenderer`.
+   Данные в HTML-окна — IPC (`page:init` / `task:update`), **не** `loadFile({ query })`.
+   `app.setAppUserModelId('ru.miew.meow')` не убирать.
 5. Секреты — только в GitHub Secrets. В GitHub можно создавать секреты
    (`gh secret set`), но **нельзя читать значения** уже созданных — секреты
    копируются молча с сервера (`.env`) или генерируются заново.

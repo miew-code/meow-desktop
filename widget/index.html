@@ -570,7 +570,10 @@
   // Виджет не делает HTTP-запросов — все данные и картинки приходят из main через IPC.
   // Стикеры персонажей лежат на сервере за basic-auth: <img> не шлёт Authorization,
   // поэтому просим main ('get-resource') — он качает и отдаёт base64 data-URL.
-  const TASK_ID = new URLSearchParams(location.search).get('taskId')
+  // taskId больше не в ?query (file:// после reboot показывал исходник).
+  // Берём из hash/query на всякий случай, а потом — из task.id через IPC.
+  let TASK_ID = new URLSearchParams(location.search).get('taskId')
+    || new URLSearchParams(String(location.hash || '').replace(/^#/, '')).get('taskId')
 
   // kitty = Кошечка (Shadow), polechka = Полечка (Sonic) — см. meow-app/prisma/schema.prisma
   const USER_ICONS = {
@@ -606,6 +609,7 @@
   // Запрашиваем свой таск из кэша main при старте, и слушаем обновления
   function handleTask(task) {
     document.getElementById('refreshBtn')?.classList.remove('spinning')
+    if (task && task.id) TASK_ID = String(task.id)
     if (!task || (task.status !== 'todo' && task.status !== 'in_progress')) {
       // задачу выполнили/удалили — main сам закроет виджет, но подстрахуемся
       // v2.2.7: in_progress тоже валиден — виджет остаётся, чтобы можно
@@ -679,9 +683,11 @@
     const devTask = DEV_TASKS[devKey] || DEV_TASKS.default
     console.log('[dev] mock task:', devKey, devTask)
     handleTask(devTask)
-  } else if (TASK_ID) {
-    window.electronAPI?.requestTask(TASK_ID).then(handleTask).catch(() => {})
+  } else {
     window.electronAPI?.onTaskUpdate(handleTask)
+    if (TASK_ID) {
+      window.electronAPI?.requestTask(TASK_ID).then(handleTask).catch(() => {})
+    }
   }
 
   // Фон-картинка записки: если файл дизайн-рисованной записки есть в сборке —

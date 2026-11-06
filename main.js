@@ -3,6 +3,15 @@ const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')          // sha256 сверки скачанного exe (если сервер отдаёт)
 const { spawn } = require('child_process')   // внешний ps1-обновитель
+const cleanup = require('./cleanup')
+
+// Windows склеивает окна/трей по AppUserModelID. Portable exe каждый запуск
+// живёт в новой папке %TEMP% — без стабильного ID в «выборе значков панели
+// задач» копится пачка «мяу.exe». Задаём ID сразу, до app.ready.
+app.setName('мяу')
+if (process.platform === 'win32') {
+  app.setAppUserModelId(cleanup.APP_ID)
+}
 
 // API: без basic-auth в URL (fetch её игнорирует), через заголовок.
 // Креды берутся так: env MEOW_BASIC_USER/MEOW_BASIC_PASS (dev) → config.json
@@ -143,6 +152,30 @@ async function api(pathname, options = {}) {
   return r
 }
 
+function stampWindowsIdentity(win) {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return
+  try {
+    win.setAppDetails({
+      appId: cleanup.APP_ID,
+      appIconPath: path.join(__dirname, 'build', 'icon.png'),
+      relaunchCommand: `"${getUserExePath()}"`,
+      relaunchDisplayName: 'мяу',
+    })
+  } catch (e) {
+    console.error('[appid]', e)
+  }
+}
+
+// loadFile({ query }) на file:// с кириллицей/новым %TEMP% после перезагрузки
+// иногда отдаёт HTML как text/plain — вместо виджета виден исходный код.
+function loadHtml(win, filePath, initPayload) {
+  win.loadFile(filePath)
+  if (!initPayload) return
+  win.webContents.once('did-finish-load', () => {
+    if (!win.isDestroyed()) win.webContents.send('page:init', initPayload)
+  })
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 480,
@@ -151,6 +184,7 @@ function createWindow() {
     minHeight: 500,
     frame: false,
     titleBarStyle: 'hidden',
+    title: 'мяу',
     show: true,
     resizable: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
@@ -162,6 +196,7 @@ function createWindow() {
     },
   })
 
+  stampWindowsIdentity(mainWindow)
   mainWindow.loadURL(MEOW_API)
 
   // B7: если miew.ru недоступен — показываем сообщение об ошибке вместо белого экрана
@@ -291,11 +326,10 @@ function requireLogin(error) {
       preload: path.join(__dirname, 'login', 'preload.js'),
     },
   })
-  loginWindow.loadFile(path.join(__dirname, 'login', 'index.html'), {
-    query: {
-      user: storedUser || '',
-      error: error || '',
-    },
+  stampWindowsIdentity(loginWindow)
+  loadHtml(loginWindow, path.join(__dirname, 'login', 'index.html'), {
+    user: storedUser || '',
+    error: error || '',
   })
   loginWindow.once('ready-to-show', () => loginWindow.show())
   loginWindow.on('closed', () => { loginWindow = null })
@@ -578,8 +612,10 @@ async function runUpdate(info) {
       preload: path.join(__dirname, 'updater', 'preload.js'),
     },
   })
-  updaterWindow.loadFile(path.join(__dirname, 'updater', 'index.html'), {
-    query: { from: local, to: String(info.version || '?') },
+  stampWindowsIdentity(updaterWindow)
+  loadHtml(updaterWindow, path.join(__dirname, 'updater', 'index.html'), {
+    from: local,
+    to: String(info.version || '?'),
   })
   updaterWindow.once('ready-to-show', () => updaterWindow.show())
   updaterWindow.on('closed', () => {
@@ -866,6 +902,7 @@ function createWidget(taskId, initialTask) {
     minimizable: false,
     fullscreenable: false,
     skipTaskbar: true,
+    title: 'мяу',
     show: false,
     hasShadow: false,
     minimizable: false,
@@ -893,8 +930,17 @@ function createWidget(taskId, initialTask) {
   widget.setMaximizable(false)
   widget.setMinimizable(false)
 
-  widget.loadFile(path.join(__dirname, 'widget', 'index.html'), {
-    query: { taskId: String(taskId) },
+  stampWindowsIdentity(widget)
+  // taskId уходит через task:update / get-task, не через ?query в file://
+  widget.loadFile(path.join(__dirname, 'widget', 'index.html'))
+  widget.webContents.on('did-fail-load', (_e, code, desc) => {
+    console.error('[widget] did-fail-load', code, desc)
+    widget.webContents.executeJavaScript(
+      `document.documentElement.innerHTML = ${JSON.stringify(
+        '<body style="font-family:Segoe UI,sans-serif;background:#FFF5F7;color:#C2185B;padding:24px">ня, виджет не загрузился. Нажми «Обновить виджеты» в трее.</body>'
+      )}`,
+      true,
+    ).catch(() => {})
   })
 
   widget.once('ready-to-show', () => {
@@ -1068,6 +1114,59 @@ async function postponeTaskFromWidget(taskId, widget) {
     widget.webContents.send('widget:toast', 'не получилось отложить 😿')
   }
 }
+
+let cleanupWindow = null
+function openCleanupWindow() {
+  if (cleanupWindow && !cleanupWindow.isDestroyed()) {
+    cleanupWindow.show()
+    cleanupWindow.focus()
+    return
+  }
+  cleanupWindow = new BrowserWindow({
+    width: 460,
+    height: 640,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    show: false,
+    skipTaskbar: true,
+    title: 'мяу — уборка',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    backgroundColor: '#FFF5F7',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'cleanup', 'preload.js'),
+    },
+  })
+  stampWindowsIdentity(cleanupWindow)
+  cleanupWindow.loadFile(path.join(__dirname, 'cleanup', 'index.html'))
+  cleanupWindow.once('ready-to-show', () => cleanupWindow.show())
+  cleanupWindow.on('closed', () => { cleanupWindow = null })
+}
+
+ipcMain.handle('cleanup:scan', async () => {
+  return cleanup.scan(app, getUserExePath())
+})
+ipcMain.handle('cleanup:ghosts', async () => {
+  return cleanup.cleanGhosts(app, getUserExePath())
+})
+ipcMain.handle('cleanup:delete-exes', async (_e, files) => {
+  return cleanup.deleteFiles(Array.isArray(files) ? files : [], getUserExePath())
+})
+ipcMain.handle('cleanup:uninstall', async (_e, opts) => {
+  try { if (autoLauncher) await autoLauncher.disable() } catch {}
+  cleanup.launchUninstaller(app, {
+    currentExe: getUserExePath(),
+    pid: process.pid,
+    removeUserData: !!(opts && opts.removeUserData),
+  })
+  isQuiting = true
+  setTimeout(() => app.exit(0), 400)
+  return { ok: true }
+})
 
 // IPC: закрыть виджет (из контекстного меню)
 ipcMain.on('close-widget', (event) => {
@@ -1326,6 +1425,10 @@ async function buildTrayMenu() {
       click: () => requireLogin(),
     },
     {
+      label: 'Уборка старых версий...',
+      click: () => openCleanupWindow(),
+    },
+    {
       label: 'Автозапуск',
       type: 'checkbox',
       checked: autoEnabled,
@@ -1420,6 +1523,9 @@ async function startApp() {
   if (!tray) await createTray()
   if (!mainWindow) createWindow()
   cleanupOldExe()
+  cleanup.cleanGhosts(app, getUserExePath()).catch((e) => {
+    console.error('[cleanup] ghosts', e)
+  })
   pollWidgets()
   if (!pollTimer) pollTimer = setInterval(pollWidgets, 30000)
   // через несколько секунд после старта молча глянем, нет ли новой версии

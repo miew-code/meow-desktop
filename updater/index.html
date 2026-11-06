@@ -68,10 +68,12 @@
   <button class="close" id="close">Закрыть</button>
 
 <script>
+  function setVer(from, to) {
+    document.getElementById('ver').textContent = `v${from || '?'}  →  v${to || '?'}`
+  }
   const q = new URLSearchParams(location.search)
-  const from = q.get('from') || '?'
-  const to = q.get('to') || '?'
-  document.getElementById('ver').textContent = `v${from}  →  v${to}`
+  setVer(q.get('from'), q.get('to'))
+  window.updateAPI?.onInit((d) => setVer(d && d.from, d && d.to))
 
   const bar = document.getElementById('bar')
   const status = document.getElementById('status')

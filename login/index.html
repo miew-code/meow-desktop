@@ -73,12 +73,16 @@
     <div class="hint">Логин и пароль — те же, что у борды.<br>Хранятся только на этом компьютере.</div>
   </div>
 <script>
-  const params = new URLSearchParams(location.search)
-  const savedUser = params.get('user') || ''
-  const savedError = params.get('error') || ''
-  if (savedUser) document.getElementById('user').value = savedUser
   const errBox = document.getElementById('err')
-  if (savedError) { errBox.textContent = savedError; errBox.style.display = 'block' }
+  function applyInit(data) {
+    if (data && data.user) document.getElementById('user').value = data.user
+    if (data && data.error) { errBox.textContent = data.error; errBox.style.display = 'block' }
+  }
+  window.loginAPI?.onInit(applyInit)
+  applyInit({
+    user: new URLSearchParams(location.search).get('user') || '',
+    error: new URLSearchParams(location.search).get('error') || '',
+  })
 
   document.getElementById('f').addEventListener('submit', async (e) => {
     e.preventDefault()

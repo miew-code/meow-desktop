@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>мяу — уборка</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh;
+    background: linear-gradient(160deg, #FFF5F7 0%, #FFE8F0 100%);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #4A2C4D;
+    user-select: none;
+    display: flex; flex-direction: column;
+  }
+  header {
+    padding: 16px 20px 8px;
+    text-align: center;
+  }
+  h1 { margin: 0; font-size: 20px; color: #C2185B; }
+  .sub { font-size: 12px; color: #B06A9C; margin-top: 4px; }
+  main { flex: 1; overflow: auto; padding: 8px 18px 16px; }
+  .card {
+    background: rgba(255,255,255,0.88);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 4px 12px rgba(200,24,91,0.08);
+  }
+  .card h2 { margin: 0 0 8px; font-size: 13px; color: #C2185B; }
+  .muted { font-size: 12px; color: #8B5E83; line-height: 1.4; }
+  .path { font-size: 11px; word-break: break-all; color: #6A4068; }
+  label.row {
+    display: flex; gap: 8px; align-items: flex-start;
+    font-size: 12px; margin: 6px 0;
+  }
+  label.row input { margin-top: 2px; }
+  button {
+    border: none; border-radius: 8px; cursor: pointer;
+    font-weight: 600; padding: 8px 14px; font-size: 13px;
+  }
+  .primary { background: #FFB3D9; color: #4A2C4D; }
+  .danger { background: #FFD0D8; color: #8B1230; }
+  .ghost { background: transparent; color: #B06A9C; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .status { font-size: 12px; color: #C2185B; min-height: 16px; margin-top: 6px; }
+  footer {
+    padding: 10px 18px 16px;
+    display: flex; justify-content: space-between; gap: 8px;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>уборка старых мяу 🧹</h1>
+    <div class="sub">лишние значки, старые exe и хвосты автозапуска</div>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Текущая версия</h2>
+      <div class="path" id="current">ищу…</div>
+    </div>
+    <div class="card">
+      <h2>Значки в панели задач</h2>
+      <div class="muted">Windows запоминает каждый запуск portable-файла как новое приложение. Поэтому в «выборе значков» копилось много мяу.exe.</div>
+      <div class="status" id="ghostsStatus"></div>
+      <div class="actions">
+        <button class="primary" id="btnGhosts">Почистить значки и автозапуск</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Старые файлы</h2>
+      <div class="muted" id="leftoverHint">Сканирую Desktop, Downloads и папку с текущим exe.</div>
+      <div id="leftovers"></div>
+      <div class="actions">
+        <button class="primary" id="btnDelete" disabled>Удалить отмеченные</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Удалить мяу с компьютера</h2>
+      <div class="muted">Снимет автозапуск, сотрёт значки и удалит этот exe после выхода. Логин от борды можно оставить.</div>
+      <label class="row">
+        <input type="checkbox" id="wipeData">
+        <span>Также удалить сохранённый логин и настройки</span>
+      </label>
+      <div class="actions">
+        <button class="danger" id="btnUninstall">Удалить мяу полностью</button>
+      </div>
+    </div>
+    <div class="status" id="status"></div>
+  </main>
+  <footer>
+    <button class="ghost" id="btnClose">Закрыть</button>
+    <button class="ghost" id="btnRescan">Обновить список</button>
+  </footer>
+<script>
+  const leftoversEl = document.getElementById('leftovers')
+  const statusEl = document.getElementById('status')
+  const ghostsEl = document.getElementById('ghostsStatus')
+  let lastScan = null
+
+  function setStatus(msg) { statusEl.textContent = msg || '' }
+
+  function render(scan) {
+    lastScan = scan
+    document.getElementById('current').textContent = scan.currentExe || 'неизвестно'
+    const g = scan.ghosts || {}
+    ghostsEl.textContent = (g.icons || g.autostart)
+      ? `уже убрала ${g.icons || 0} старых значков и ${g.autostart || 0} мёртвых автозапусков`
+      : 'лишних значков сейчас не видно — можно почистить ещё раз на всякий случай'
+    leftoversEl.textContent = ''
+    const files = scan.leftovers || []
+    if (!files.length) {
+      const empty = document.createElement('div')
+      empty.className = 'muted'
+      empty.textContent = 'старых exe не нашла 💕'
+      leftoversEl.appendChild(empty)
+      document.getElementById('btnDelete').disabled = true
+      return
+    }
+    for (const f of files) {
+      const label = document.createElement('label')
+      label.className = 'row'
+      const cb = document.createElement('input')
+      cb.type = 'checkbox'
+      cb.checked = true
+      cb.dataset.path = f.path
+      const span = document.createElement('span')
+      const b = document.createElement('b')
+      b.textContent = f.path.split(/[/\\]/).pop()
+      const meta = document.createTextNode(' · ' + f.sizeMb + ' МБ · ' + f.mtime)
+      const p = document.createElement('div')
+      p.className = 'path'
+      p.textContent = f.path
+      span.appendChild(b)
+      span.appendChild(meta)
+      span.appendChild(p)
+      label.appendChild(cb)
+      label.appendChild(span)
+      leftoversEl.appendChild(label)
+    }
+    document.getElementById('btnDelete').disabled = false
+  }
+
+  async function scan() {
+    setStatus('смотрю компьютер…')
+    try {
+      render(await window.cleanupAPI.scan())
+      setStatus('')
+    } catch (e) {
+      setStatus('не получилось посмотреть: ' + e)
+    }
+  }
+
+  document.getElementById('btnGhosts').onclick = async () => {
+    setStatus('чищу значки…')
+    try {
+      const r = await window.cleanupAPI.cleanGhosts()
+      ghostsEl.textContent = `убрала ${r.icons || 0} значков и ${r.autostart || 0} автозапусков`
+      setStatus('готово. если список в настройках Windows ещё старый — открой его заново')
+    } catch (e) {
+      setStatus('не получилось: ' + e)
+    }
+  }
+
+  document.getElementById('btnDelete').onclick = async () => {
+    const files = [...document.querySelectorAll('#leftovers input:checked')].map((el) => el.dataset.path)
+    if (!files.length) return
+    setStatus('удаляю…')
+    const r = await window.cleanupAPI.deleteExes(files)
+    setStatus(`удалила ${r.deleted.length}` + (r.failed.length ? `, не вышло: ${r.failed.length}` : ''))
+    scan()
+  }
+
+  document.getElementById('btnUninstall').onclick = async () => {
+    const wipe = document.getElementById('wipeData').checked
+    const ok = confirm(wipe
+      ? 'Удалить мяу вместе с сохранённым логином?'
+      : 'Удалить мяу с компьютера? Логин от борды останется, если поставишь заново.')
+    if (!ok) return
+    setStatus('удаляю и выхожу…')
+    await window.cleanupAPI.uninstall({ removeUserData: wipe })
+  }
+
+  document.getElementById('btnClose').onclick = () => window.close()
+  document.getElementById('btnRescan').onclick = scan
+  scan()
+</script>
+</body>
+</html>
