@@ -860,16 +860,31 @@ function createWidget(taskId, initialTask) {
   })
 
   widget.once('ready-to-show', () => {
-    widget.show()
-    // v2.3.8: анимация появления — добавляем класс .appearing, через 300ms убираем.
-    // Класс добавляем ПОСЛЕ show(), чтобы анимация проигралась на видимом окне.
+    // v2.3.9: сначала добавляем класс .appearing (opacity:0, scale:0.9),
+    // потом show() — чтобы окно появилось уже в начальном состоянии анимации.
+    // Раньше show() → потом класс → окно моргало (показалось, потом анимация).
     widget.webContents.executeJavaScript(`
       const w = document.getElementById('widget')
       if (w) {
         w.classList.add('appearing')
-        setTimeout(() => w.classList.remove('appearing'), 300)
+        // force reflow чтобы класс применился до show()
+        void w.offsetWidth
       }
-    `, true).catch(() => {})
+    `, true).then(() => {
+      widget.show()
+      // Анимация запустилась (класс .appearing уже стоит).
+      // Убираем класс через 300ms — к тому времени анимация закончится.
+      setTimeout(() => {
+        if (!widget.isDestroyed()) {
+          widget.webContents.executeJavaScript(
+            "document.getElementById('widget')?.classList.remove('appearing')",
+            true
+          ).catch(() => {})
+        }
+      }, 350)
+    }).catch(() => {
+      widget.show()
+    })
   })
 
   // B10: после загрузки рендерера пушим ему актуальный таск из кэша
