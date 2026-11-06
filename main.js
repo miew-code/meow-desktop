@@ -19,6 +19,11 @@ if (process.platform === 'win32') {
 // показывается окно первого входа. В коде кредов НЕТ (инцидент 2026-11-03).
 const MEOW_API = process.env.MEOW_BASE_URL || 'https://miew.ru'
 
+// Скачиваемый/рабочий файл всегда meow.exe — без номера версии в имени.
+// Версия живёт внутри (package.json / «Проверить обновления»). Кириллица
+// мяу.exe в пути ломала апдейтер, поэтому имя ASCII.
+const STABLE_EXE_NAME = 'meow.exe'
+
 const ENV_USER = process.env.MEOW_BASIC_USER || null
 const ENV_PASS = process.env.MEOW_BASIC_PASS || null
 
@@ -60,8 +65,12 @@ app.on('activate', () => showApp())
 let autoLauncher = null
 try {
   const AutoLaunch = require('auto-launch')
-  autoLauncher = new AutoLaunch({ name: 'мяу', path: getUserExePath() })
+  const exePath = getUserExePath()
+  autoLauncher = new AutoLaunch({ name: 'мяу', path: exePath })
+  const needsRename = process.platform === 'win32' &&
+    path.basename(exePath).toLowerCase() !== STABLE_EXE_NAME
   autoLauncher.isEnabled().then((isEnabled) => {
+    if (needsRename) return // путь versioned — после миграции на meow.exe перепишем
     if (!isEnabled || process.env.PORTABLE_EXECUTABLE_FILE) {
       autoLauncher.enable().catch(() => {})
     }
@@ -448,6 +457,10 @@ function getUserExePath() {
   return process.env.PORTABLE_EXECUTABLE_FILE || app.getPath('exe')
 }
 
+function getStableExePath() {
+  return path.join(path.dirname(getUserExePath()), STABLE_EXE_NAME)
+}
+
 // '1.2.1' новее '1.10.0' — сравниваем численно по компонентам, не строками
 function isNewerVersion(remote, local) {
   const p = (v) => String(v).replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0)
@@ -525,9 +538,9 @@ function wrapperPid() {
 //    подменять», ловит и антивирус, и обёртку, и индексатор; не дождались —
 //    выходим, НИЧЕГО не трогая (старая версия остаётся рабочей);
 // 4) копирует meow-update.exe в $Dst.new, сверяет размер с исходником;
-// 5) атомарно подменяет [File]::Replace(.new → exe, бэкап в exe.old) — при
-//    любом сбое до этой точки старая версия нетронута;
-// 6) стартует новый exe, прибирает исходник, всё пишет в updater.log.
+// 5) если meow.exe уже есть — [File]::Replace(.new → meow.exe, бэкап .old);
+//    если нет (миграция со старого meow-desktop-x.y.z.exe) — просто Move-Item;
+// 6) стартует meow.exe, удаляет старое versioned-имя, прибирает исходник.
 // Скрипт НАМЕРЕННО ASCII-only: PowerShell 5.1 читает файл без BOM как ANSI,
 // кириллические пути (userData содержит «мяу») передаём ПАРАМЕТРАМИ —
 // командная строка Windows всегда Unicode. Wichtig: в теле никакого
@@ -537,9 +550,9 @@ function wrapperPid() {
 // ВАЖНО: путь к мьютексу Global\\ при экранировании в JS-строке → один \.
 function writeExternalUpdater() {
   const script = [
-    'param([int]$MainPid = 0, [int]$WrapPid = 0, [string]$Src, [string]$Dst, [string]$Log)',
+    'param([int]$MainPid = 0, [int]$WrapPid = 0, [string]$Src, [string]$Dst, [string]$Log, [string]$Old)',
     "$ErrorActionPreference = 'Stop'",
-    "function Log($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('s') + ' ' + $m) -Encoding UTF8 } catch {} }", // лог обязан жить даже при сбоях
+    "function Log($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('s') + ' ' + $m) -Encoding UTF8 } catch {} }",
     "$mtx = New-Object System.Threading.Mutex($false, 'Global\\meow-updater')",
     "if (-not $mtx.WaitOne(0)) { Log 'another updater is already running'; exit 1 }",
     "Log ('start main=' + $MainPid + ' wrap=' + $WrapPid)",
@@ -548,23 +561,29 @@ function writeExternalUpdater() {
     '  if ($p -le 1) { continue }',
     '  for ($i = 0; $i -lt 900; $i++) { if (-not (Get-Process -Id $p -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 200 }',
     '}',
-    '# wait until nothing holds the exe (wrapper/AV release it only after full exit)',
-    '$free = $false',
-    'for ($i = 0; $i -lt 240; $i++) {',
-    "  try { $fs = [System.IO.File]::Open($Dst, 'Open', 'ReadWrite', 'None'); $fs.Close(); $free = $true; break } catch { Start-Sleep -Milliseconds 500 }",
+    '$toFree = @($Dst, $Old) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique',
+    'foreach ($f in $toFree) {',
+    '  $okf = $false',
+    '  for ($i = 0; $i -lt 240; $i++) {',
+    "    try { $fs = [System.IO.File]::Open($f, 'Open', 'ReadWrite', 'None'); $fs.Close(); $okf = $true; break } catch { Start-Sleep -Milliseconds 500 }",
+    '  }',
+    "  if (-not $okf) { Log ('never free ' + $f); exit 1 }",
     '}',
-    "if (-not $free) { Log 'dst never became free'; exit 1 }",
-    "# copy to $Dst.new and verify size BEFORE touching the old exe",
     "$new = $Dst + '.new'",
     'Copy-Item -LiteralPath $Src -Destination $new -Force',
     'if ((Get-Item -LiteralPath $new).Length -ne (Get-Item -LiteralPath $Src).Length) { Log ' + "'size mismatch'" + '; Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue; exit 1 }',
-    'try {',
-    "  [System.IO.File]::Replace($new, $Dst, $Dst + '.old')",
-    "  Log 'swapped with backup'",
-    '} catch {',
-    "  Move-Item -LiteralPath $Dst -Destination ($Dst + '.old') -Force -ErrorAction SilentlyContinue",
+    'if (Test-Path -LiteralPath $Dst) {',
+    '  try {',
+    "    [System.IO.File]::Replace($new, $Dst, $Dst + '.old')",
+    "    Log 'swapped with backup'",
+    '  } catch {',
+    "    Move-Item -LiteralPath $Dst -Destination ($Dst + '.old') -Force -ErrorAction SilentlyContinue",
+    '    Move-Item -LiteralPath $new -Destination $Dst -Force',
+    "    Log 'moved (replace unavailable)'",
+    '  }',
+    '} else {',
     '  Move-Item -LiteralPath $new -Destination $Dst -Force',
-    "  Log 'moved (replace unavailable)'",
+    "  Log 'created stable exe'",
     '}',
     'try {',
     '  $wd = Split-Path -LiteralPath $Dst',
@@ -573,7 +592,15 @@ function writeExternalUpdater() {
     '} catch {',
     "  Log ('spawn failed: ' + $_.Exception.Message); throw",
     '}',
-    'Remove-Item -LiteralPath $Src -Force',
+    'if ($Old -and ($Old.ToLower() -ne $Dst.ToLower())) {',
+    '  Remove-Item -LiteralPath $Old -Force -ErrorAction SilentlyContinue',
+    "  Remove-Item -LiteralPath ($Old + '.old') -Force -ErrorAction SilentlyContinue",
+    "  Log 'removed old named exe'",
+    '}',
+    '$srcL = $Src.ToLower(); $dstL = $Dst.ToLower(); $oldL = if ($Old) { $Old.ToLower() } else { \'\' }',
+    'if ($srcL -ne $dstL -and $srcL -ne $oldL) {',
+    '  Remove-Item -LiteralPath $Src -Force -ErrorAction SilentlyContinue',
+    '}',
   ].join('\n')
   fs.writeFileSync(UPDATER_PS1(), script, 'utf8')
   return UPDATER_PS1()
@@ -584,7 +611,7 @@ function writeExternalUpdater() {
 // spawn провалился ИЛИ скрипт мгновенно вышел (AppLocker/политика запретили
 // powershell, либо уже крутится второй обновитель). false => не выходим:
 // обновление остаётся pending и попробует снова на следующем старте.
-function launchExternalUpdater() {
+function launchExternalUpdater(opts = {}) {
   let ps1Path
   try {
     ps1Path = writeExternalUpdater()
@@ -592,13 +619,17 @@ function launchExternalUpdater() {
     console.error('[updater] не удалось записать meow-updater.ps1:', e)
     return Promise.resolve(false)
   }
+  const src = opts.src || UPDATE_FILE()
+  const dst = opts.dst || getStableExePath()
+  const old = opts.old || getUserExePath()
   const args = [
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
     '-File', ps1Path,
     '-MainPid', String(process.pid),
     '-WrapPid', String(wrapperPid()),
-    '-Src', UPDATE_FILE(),
-    '-Dst', getUserExePath(),
+    '-Src', src,
+    '-Dst', dst,
+    '-Old', old,
     '-Log', UPDATER_LOG(),
   ]
   return new Promise((resolve) => {
@@ -845,6 +876,28 @@ async function doApplyPendingUpdate() {
     isQuiting = true
     app.exit(0)
   }, 500)
+  return true
+}
+
+// Старые сборки жили как meow-desktop-x.y.z.exe. С v2.4.7 файл всегда meow.exe.
+// Если сейчас запущены из versioned-имени — копируем рядом в meow.exe и
+// выходим: ps1 стартует стабильный путь после нашего exit (иначе
+// single-instance lock не пустит новую копию).
+async function migrateToStableExe() {
+  if (!app.isPackaged || process.platform !== 'win32') return false
+  const current = getUserExePath()
+  const stable = getStableExePath()
+  if (path.resolve(current).toLowerCase() === path.resolve(stable).toLowerCase()) return false
+  console.log('[updater] migrating to stable name', current, '->', stable)
+  const ok = await launchExternalUpdater({ src: current, dst: stable, old: current })
+  if (!ok) {
+    console.error('[updater] migrate to meow.exe failed to start; остаёмся на', current)
+    return false
+  }
+  setTimeout(() => {
+    isQuiting = true
+    app.exit(0)
+  }, 700)
   return true
 }
 
@@ -1577,6 +1630,7 @@ app.whenReady().then(async () => {
   // Сначала пробуем применить отложенное обновление (если прошлый rename не вышел
   // из-за антивируса — файл сохранён в userData/meow-update.exe, инфо в pending-update.json)
   if (await applyPendingUpdate()) return // выходим, запущен новый exe
+  if (await migrateToStableExe()) return // выходим, запущен meow.exe
 
   ensureAppShortcut()
   loadStoredCreds()

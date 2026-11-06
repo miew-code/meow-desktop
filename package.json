@@ -1,6 +1,6 @@
 {
   "name": "meow-desktop",
-  "version": "2.4.6",
+  "version": "2.4.7",
   "description": "мяу — десктоп-клиент",
   "author": "miew-code",
   "main": "main.js",
@@ -14,7 +14,7 @@
   "build": {
     "appId": "ru.miew.meow",
     "productName": "мяу",
-    "artifactName": "meow-desktop-${version}.${ext}",
+    "artifactName": "meow.${ext}",
     "directories": {
       "output": "dist"
     },

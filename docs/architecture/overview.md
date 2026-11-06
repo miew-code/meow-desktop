@@ -24,11 +24,11 @@ flowchart LR
 
 - Задачи: `pollWidgets()` каждые 30с → `GET /api/tasks?category=household` → `createWidget` / `task:update` / close.
 - Креды: env → `userData/config.json` (safeStorage) → окно входа.
-- Обновление: `version.json` → окно updater → внешний `meow-updater.ps1` подменяет `PORTABLE_EXECUTABLE_FILE`.
+- Обновление: `version.json` → окно updater → внешний `meow-updater.ps1` кладёт `meow.exe` рядом с текущим файлом (имя без версии).
 - Идентичность Windows: `app.setAppUserModelId('ru.miew.meow')` до `app.ready`.
 
 ## Точки входа
 
-- Пользователь: `мяу.exe` / автозапуск.
+- Пользователь: `meow.exe` / автозапуск (в UI по-прежнему «мяу»).
 - Dev: `npm start` / `npm run dev`.
 - Сборка: CI `build-main.yml` (push) и `build.yml` (тег `v*`).

@@ -14,7 +14,7 @@ const os = require('os')
 const { execFile, spawn } = require('child_process')
 
 const APP_ID = 'ru.miew.meow'
-const EXE_NAME_RE = /^(meow-desktop.*\.exe(?:\.old)?|мяу\.exe(?:\.old)?)$/i
+const EXE_NAME_RE = /^(meow(?:-desktop.*)?\.exe(?:\.old)?|мяу\.exe(?:\.old)?)$/i
 
 function decodeWin(buf) {
   if (!buf) return ''

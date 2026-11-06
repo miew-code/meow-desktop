@@ -97,7 +97,7 @@ jobs:
         run: |
           mkdir deploy
           cp artifact/*.exe deploy/
-          node -e "require('fs').writeFileSync('deploy/version.json', JSON.stringify({version:process.env.APP_VERSION, exe:'meow-desktop-'+process.env.APP_VERSION+'.exe', releasedAt:new Date().toISOString(), commit:process.env.GITHUB_SHA}, null, 2))"
+          node -e "require('fs').writeFileSync('deploy/version.json', JSON.stringify({version:process.env.APP_VERSION, exe:'meow.exe', releasedAt:new Date().toISOString(), commit:process.env.GITHUB_SHA}, null, 2))"
         env:
           APP_VERSION: ${{ needs.build.outputs.app_version }}
 
@@ -121,7 +121,7 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             cd /var/www/meow-download
-            find . -maxdepth 1 -name 'meow-desktop-*.exe' ! -name 'meow-desktop-${{ needs.build.outputs.app_version }}.exe' -delete
+            find . -maxdepth 1 -name 'meow-desktop-*.exe' -delete
             ls -la
 
       - name: Сообщить в TG о релизе

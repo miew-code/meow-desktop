@@ -288,6 +288,8 @@ urgent-бейдж «🔥 СРОЧНО» на title убран (v1.4.0) — пр�
 5. **`package.json` → `build.files`** должен включать все файлы, нужные в `.exe`:
    `main.js`, `preload.js`, `cleanup.js`, `widget/**/*`, `login/**/*`, `updater/**/*`,
    `cleanup/**/*`, иконки из `build/`. Без preload скрипты не попадут в asar-архив.
+   **`artifactName` всегда `meow.${ext}`** — без версии в имени файла. Версия
+   живёт в `package.json` и tray. `version.json` на сервере тоже `exe: "meow.exe"`.
 6. **`signAndEditExecutable: false`** — обходим ошибки с winCodeSign на винде без
    сертификата. Держится в секции `build.win`, дублировать в npm-скрипте не нужно.
 7. **Локальный dev**: `npm start` запускает Electron на текущей машине. `npm run dev`
@@ -307,6 +309,12 @@ urgent-бейдж «🔥 СРОЧНО» на title убран (v1.4.0) — пр�
     `мяу.lnk` с тем же id (`ensureAppShortcut`) — иначе Windows пишет «Electron».
 
 ## Опыт / грабли (обновлять при находках!)
+
+### Имя файла без версии (v2.4.7)
+На диске всегда `meow.exe` (ASCII: кириллица `мяу.exe` ломала PowerShell
+`-FilePath` и автозапуск). Не возвращать `meow-desktop-${version}.exe`.
+Апдейтер пишет в `dirname(current)/meow.exe` и удаляет старое имя.
+Первый старт 2.4.7 из versioned-файла мигрирует сам.
 
 ### Куча «мяу.exe» в выборе значков панели задач (v2.4.4–v2.4.5)
 Portable exe каждый запуск распаковывается в новый `%TEMP%`. Windows без
