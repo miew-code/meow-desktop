@@ -36,12 +36,10 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    /* v2.3.8: анимация появления — только когда добавлен класс .appearing.
-       Без класса — без анимации. Класс добавляется из JS при показе окна
-       (main.js ready-to-show), убирается через 300ms.
-       Раньше animation срабатывала при отрисовке .widget в DOM — окно ещё
-       было невидимо, анимация проигрывалась впустую, потом при show()
-       моргала второй раз. */
+    /* v2.4.0: анимация появления новых виджетов — opacity + scale, 300ms.
+       Класс .appearing добавляется из main.js при ready-to-show (ДО show()),
+       убирается через 350ms. Для существующих виджетов при showApp() —
+       анимация не срабатывает (класс не добавляется). */
     transform-origin: center center;
   }
   .widget.appearing {

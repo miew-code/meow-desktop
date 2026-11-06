@@ -1131,22 +1131,15 @@ ipcMain.handle('postpone-task', async (event, taskId) => {
 // Возвращает 'kitty' | 'polechka' | 'both' | null.
 let cachedCurrentUser = null
 async function getCurrentUser() {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    console.log('[user] mainWindow не готов — используем кэш:', cachedCurrentUser)
-    return cachedCurrentUser
-  }
+  if (!mainWindow || mainWindow.isDestroyed()) return cachedCurrentUser
   try {
     const raw = await mainWindow.webContents.executeJavaScript(
       "localStorage.getItem('meow-store')",
       true
     )
-    if (!raw) {
-      console.log('[user] meow-store пустой в localStorage — используем кэш:', cachedCurrentUser)
-      return cachedCurrentUser
-    }
+    if (!raw) return cachedCurrentUser
     const parsed = JSON.parse(raw)
     const me = parsed?.state?.me
-    console.log('[user] meow-store me =', me, '(raw keys:', Object.keys(parsed?.state || {}), ')')
     if (me === 'kitty' || me === 'polechka' || me === 'both') {
       cachedCurrentUser = me
       return me
@@ -1163,25 +1156,17 @@ async function pollWidgets() {
     const me = await getCurrentUser()
     const r = await api('/api/tasks?category=household')
     const j = await r.json()
-    const allTasks = j.tasks || []
-    console.log(`[poll] me=${me}, всего household задач: ${allTasks.length}`)
-    for (const t of allTasks) {
-      console.log(`  - id=${t.id} title="${t.title}" assignedTo=${t.assignedTo} createdBy=${t.createdBy} status=${t.status}`)
-    }
-    // v2.2.1: фильтруем задачи по текущему пользователю.
+    // v2.3.3: фильтруем задачи по текущему пользователю.
     // Виджет открывается только для задач, где исполнитель = я (me) или Общая (both).
     // Если assignedTo != me и != both (например, polechka когда я kitty) —
     // НЕ показываем, даже если я создатель задачи.
-    // v2.3.3: пользователь явно попросил — 'не показывать виджеты с исполнителем
-    // полечка, они мне не нужны на моем рабочем пространстве'.
     // Если me === null (не удалось определить) — fallback: показываем все.
-    const visibleTasks = allTasks
+    const visibleTasks = (j.tasks || [])
       .filter(t => t.status === 'todo' || t.status === 'in_progress')
       .filter(t => {
-        if (!me) return true  // fallback
+        if (!me) return true
         return t.assignedTo === me || t.assignedTo === 'both'
       })
-    console.log(`[poll] моих задач (после фильтра по me=${me}): ${visibleTasks.length}`)
     lastTasksCache = visibleTasks
 
     // Создать виджеты для новых задач (todo или in_progress)
@@ -1341,10 +1326,11 @@ function showApp() {
     mainWindow.show()
     mainWindow.focus()
   }
-  // Показываем все существующие виджеты. Поднимаем их ПОВЕРХ всех окон
-  // через setAlwaysOnTop(true), потом через 500ms возвращаем в обычное
-  // состояние (setAlwaysOnTop(false)) — если виджет не был закреплён.
-  // Так виджет 'выныривает' на секунду, но не остаётся закреплённым.
+  // Показываем все существующие виджеты и поднимаем их наверх.
+  // v2.3.10: УБРАН трюк setAlwaysOnTop(true)→setAlwaysOnTop(false) — он
+  // вызывал моргание (окно исчезало-появлялось) на Windows. Пользователь:
+  // 'моргает при открытии через трей, моргание 1 раз, на 2 остается'.
+  // Теперь только show() + moveTop() + focus() — без setAlwaysOnTop.
   for (const [, widget] of widgetWindows) {
     if (!widget.isDestroyed()) {
       if (!widget.isVisible()) {
@@ -1352,17 +1338,6 @@ function showApp() {
       }
       widget.moveTop()
       widget.focus()
-      // Временно поверх всех окон
-      const wasAlwaysOnTop = widget.isAlwaysOnTop()
-      if (!wasAlwaysOnTop) {
-        widget.setAlwaysOnTop(true)
-        // Через 500ms возвращаем в обычное состояние
-        setTimeout(() => {
-          if (!widget.isDestroyed()) {
-            widget.setAlwaysOnTop(false)
-          }
-        }, 500)
-      }
     }
   }
 }
