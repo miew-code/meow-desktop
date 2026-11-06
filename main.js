@@ -803,46 +803,84 @@ function cleanupOldExe() {
 
 // ─── Виджеты на рабочий стол ───
 
+// v2.4.3: сохранение позиций/размеров/закрепления виджетов между перезапусками.
+// Файл: userData/widget-positions.json
+// Формат: { "taskId": { x, y, width, height, pinned } }
+function getWidgetStatesPath() {
+  return path.join(app.getPath('userData'), 'widget-positions.json')
+}
+function loadWidgetStates() {
+  try {
+    const p = getWidgetStatesPath()
+    if (fs.existsSync(p)) {
+      return JSON.parse(fs.readFileSync(p, 'utf8'))
+    }
+  } catch (e) {
+    console.error('[widget-states] load error', e)
+  }
+  return {}
+}
+function saveWidgetState(taskId, state) {
+  try {
+    const p = getWidgetStatesPath()
+    const all = loadWidgetStates()
+    all[String(taskId)] = state
+    fs.writeFileSync(p, JSON.stringify(all, null, 2))
+  } catch (e) {
+    console.error('[widget-states] save error', e)
+  }
+}
+function removeWidgetState(taskId) {
+  try {
+    const p = getWidgetStatesPath()
+    const all = loadWidgetStates()
+    delete all[String(taskId)]
+    fs.writeFileSync(p, JSON.stringify(all, null, 2))
+  } catch (e) {
+    console.error('[widget-states] remove error', e)
+  }
+}
+
 function createWidget(taskId, initialTask) {
   if (widgetWindows.has(taskId)) return // уже открыт
 
-  // B5: позиция со сдвигом, чтобы виджеты не стакались в одной точке
+  // v2.4.3: читаем сохранённые позицию/размер/закрепление
+  const savedStates = loadWidgetStates()
+  const saved = savedStates[String(taskId)] || {}
   const offset = (widgetWindows.size % 8) * 40
+
   const widget = new BrowserWindow({
-    width: 530,
-    height: 500,
+    width: saved.width || 530,
+    height: saved.height || 500,
     // v2.2.10: можно УМЕНЬШАТЬ виджет (но не увеличивать).
-    // min 200×200 — совсем маленький, max 530×500 — стандарт.
-    // Все элементы в % + cqw — масштабируются пропорционально.
     minWidth: 200,
     minHeight: 200,
     maxWidth: 530,
     maxHeight: 500,
-    x: 120 + offset,
-    y: 120 + offset,
+    x: saved.x ?? (120 + offset),
+    y: saved.y ?? (120 + offset),
     frame: false,
-    // v2.2.9: transparent:true ВЕРНУЛИ — был убран в попытке фиксить resize,
-    // но проблема была не в нём. Прозрачность нужна для рваных краёв записки.
     transparent: true,
     resizable: true,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
-    // не alwaysOnTop: виджеты живут на рабочем столе, а не поверх всех окон
     skipTaskbar: true,
     show: false,
     hasShadow: false,
-    // v2.2.1: минимизация запрещена — иначе виджет сворачивается и его
-    // нельзя вернуть (нет в таскбаре из-за skipTaskbar). Пользователь
-    // мог случайно свернуть через системное меню ПКМ по заголовку.
     minimizable: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: true, // B15
+      sandbox: true,
       preload: path.join(__dirname, 'widget', 'preload.js'),
     },
   })
+
+  // v2.4.3: если был закреплён — восстанавливаем
+  if (saved.pinned) {
+    widget.setAlwaysOnTop(true, 'screen-saver')
+  }
 
   // v2.2.1: подстраховка — если минимизацию всё же вызвали (Alt+Space → Minimize),
   // сразу разворачиваем обратно. Иначе виджет пропадает без возможности вернуть.
@@ -895,6 +933,9 @@ function createWidget(taskId, initialTask) {
   })
 
   widget.on('closed', () => {
+    // v2.4.3: НЕ удаляем сохранённое состояние при закрытии —
+    // задача может вернуться в todo, и виджет откроется на старом месте.
+    // Состояние удаляется только когда задача выполнена (done) — см. pollWidgets.
     for (const [tid, w] of widgetWindows) {
       if (w === widget) {
         widgetWindows.delete(tid)
@@ -902,6 +943,21 @@ function createWidget(taskId, initialTask) {
       }
     }
   })
+
+  // v2.4.3: сохраняем позицию и размер при move/resize (debounce 500ms)
+  let saveTimer = null
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      if (widget.isDestroyed()) return
+      const [x, y] = widget.getPosition()
+      const [width, height] = widget.getSize()
+      const pinned = widget.isAlwaysOnTop()
+      saveWidgetState(taskId, { x, y, width, height, pinned })
+    }, 500)
+  }
+  widget.on('move', scheduleSave)
+  widget.on('resize', scheduleSave)
 
   // v2.2.9: контекстное меню через 'system-context-menu' событие окна.
   // Это Electron API, которое перехватывает системное меню Windows ДО
@@ -1041,11 +1097,12 @@ ipcMain.handle('widget:toggle-pin', (event) => {
     if (widget.webContents === event.sender) {
       const current = widget.isAlwaysOnTop()
       const next = !current
-      // 'screen-saver' — высокий уровень, поверх почти всего (кроме меню Пуск).
-      // Альтернативы: 'normal' (по умолчанию), 'floating', 'torn-off-menu',
-      // 'modal-panel', 'pop-up-menu'. 'screen-saver' самый верхний.
       widget.setAlwaysOnTop(next, 'screen-saver')
       console.log(`[widget ${taskId}] alwaysOnTop: ${current} → ${next}`)
+      // v2.4.3: сохраняем состояние закрепления
+      const [x, y] = widget.getPosition()
+      const [width, height] = widget.getSize()
+      saveWidgetState(taskId, { x, y, width, height, pinned: next })
       return { pinned: next }
     }
   }
@@ -1203,6 +1260,9 @@ async function pollWidgets() {
       if (!stillVisible) {
         win.close()
         widgetWindows.delete(taskId)
+        // v2.4.3: задача выполнена/удалена — удаляем сохранённую позицию,
+        // чтобы при пересоздании такой же задачи виджет встал на дефолтное место.
+        removeWidgetState(taskId)
       } else if (!win.webContents.isLoading()) {
         // B10: пушим актуальные данные в уже загруженный виджет
         win.webContents.send('task:update', stillVisible)
