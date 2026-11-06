@@ -861,6 +861,15 @@ function createWidget(taskId, initialTask) {
 
   widget.once('ready-to-show', () => {
     widget.show()
+    // v2.3.8: анимация появления — добавляем класс .appearing, через 300ms убираем.
+    // Класс добавляем ПОСЛЕ show(), чтобы анимация проигралась на видимом окне.
+    widget.webContents.executeJavaScript(`
+      const w = document.getElementById('widget')
+      if (w) {
+        w.classList.add('appearing')
+        setTimeout(() => w.classList.remove('appearing'), 300)
+      }
+    `, true).catch(() => {})
   })
 
   // B10: после загрузки рендерера пушим ему актуальный таск из кэша

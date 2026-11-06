@@ -36,10 +36,16 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    /* v2.3.7: анимация появления — opacity 0→1 + scale 0.9→1, 300ms.
-       Срабатывает при загрузке виджета (готов-to-show). */
-    animation: widget-appear 300ms ease-out;
+    /* v2.3.8: анимация появления — только когда добавлен класс .appearing.
+       Без класса — без анимации. Класс добавляется из JS при показе окна
+       (main.js ready-to-show), убирается через 300ms.
+       Раньше animation срабатывала при отрисовке .widget в DOM — окно ещё
+       было невидимо, анимация проигрывалась впустую, потом при show()
+       моргала второй раз. */
     transform-origin: center center;
+  }
+  .widget.appearing {
+    animation: widget-appear 300ms ease-out;
   }
   @keyframes widget-appear {
     from {
