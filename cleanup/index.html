@@ -13,10 +13,7 @@
     user-select: none;
     display: flex; flex-direction: column;
   }
-  header {
-    padding: 16px 20px 8px;
-    text-align: center;
-  }
+  header { padding: 16px 20px 8px; text-align: center; }
   h1 { margin: 0; font-size: 20px; color: #C2185B; }
   .sub { font-size: 12px; color: #B06A9C; margin-top: 4px; }
   main { flex: 1; overflow: auto; padding: 8px 18px 16px; }
@@ -28,7 +25,7 @@
     box-shadow: 0 4px 12px rgba(200,24,91,0.08);
   }
   .card h2 { margin: 0 0 8px; font-size: 13px; color: #C2185B; }
-  .muted { font-size: 12px; color: #8B5E83; line-height: 1.4; }
+  .muted { font-size: 12px; color: #8B5E83; line-height: 1.45; }
   .path { font-size: 11px; word-break: break-all; color: #6A4068; }
   label.row {
     display: flex; gap: 8px; align-items: flex-start;
@@ -53,7 +50,7 @@
 <body>
   <header>
     <h1>уборка старых мяу 🧹</h1>
-    <div class="sub">лишние значки, старые exe и хвосты автозапуска</div>
+    <div class="sub">лишние значки в параметрах Windows</div>
   </header>
   <main>
     <div class="card">
@@ -61,16 +58,20 @@
       <div class="path" id="current">ищу…</div>
     </div>
     <div class="card">
-      <h2>Значки в панели задач</h2>
-      <div class="muted">Windows запоминает каждый запуск portable-файла как новое приложение. Поэтому в «выборе значков» копилось много мяу.exe.</div>
+      <h2>Значки в параметрах Windows</h2>
+      <div class="muted">
+        «Обновить список» внизу смотрит только файлы на диске — из параметров Windows само ничего не пропадает.
+        Чтобы убрать пачку мяу.exe, нажми розовую кнопку. Рабочий стол моргнёт (перезапуск проводника).
+        Steam может снова стать скрытым — его можно включить обратно.
+      </div>
       <div class="status" id="ghostsStatus"></div>
       <div class="actions">
-        <button class="primary" id="btnGhosts">Почистить значки и автозапуск</button>
+        <button class="primary" id="btnGhosts">Убрать лишние мяу.exe из параметров</button>
       </div>
     </div>
     <div class="card">
       <h2>Старые файлы</h2>
-      <div class="muted" id="leftoverHint">Сканирую Desktop, Downloads и папку с текущим exe.</div>
+      <div class="muted" id="leftoverHint">Desktop, Downloads и папка с текущим exe.</div>
       <div id="leftovers"></div>
       <div class="actions">
         <button class="primary" id="btnDelete" disabled>Удалить отмеченные</button>
@@ -91,29 +92,36 @@
   </main>
   <footer>
     <button class="ghost" id="btnClose">Закрыть</button>
-    <button class="ghost" id="btnRescan">Обновить список</button>
+    <button class="ghost" id="btnRescan">Обновить файлы на диске</button>
   </footer>
 <script>
   const leftoversEl = document.getElementById('leftovers')
   const statusEl = document.getElementById('status')
   const ghostsEl = document.getElementById('ghostsStatus')
-  let lastScan = null
 
   function setStatus(msg) { statusEl.textContent = msg || '' }
 
+  function renderGhosts(g) {
+    const found = (g && g.found) || 0
+    const ghosts = Math.max(0, found - ((g && g.kept) || 0))
+    if (found === 0) {
+      ghostsEl.textContent = 'в реестре лишних мяу пока не вижу. если в параметрах они всё ещё есть — всё равно нажми розовую кнопку'
+      return
+    }
+    ghostsEl.textContent = 'нашла ' + found + ' записей мяу в Windows' +
+      (ghosts ? (', из них ' + ghosts + ' лишних') : '') +
+      '. розовая кнопка уберёт их из параметров'
+  }
+
   function render(scan) {
-    lastScan = scan
     document.getElementById('current').textContent = scan.currentExe || 'неизвестно'
-    const g = scan.ghosts || {}
-    ghostsEl.textContent = (g.icons || g.autostart)
-      ? `уже убрала ${g.icons || 0} старых значков и ${g.autostart || 0} мёртвых автозапусков`
-      : 'лишних значков сейчас не видно — можно почистить ещё раз на всякий случай'
+    renderGhosts(scan.ghosts)
     leftoversEl.textContent = ''
     const files = scan.leftovers || []
     if (!files.length) {
       const empty = document.createElement('div')
       empty.className = 'muted'
-      empty.textContent = 'старых exe не нашла 💕'
+      empty.textContent = 'старых exe на диске нет 💕'
       leftoversEl.appendChild(empty)
       document.getElementById('btnDelete').disabled = true
       return
@@ -153,11 +161,14 @@
   }
 
   document.getElementById('btnGhosts').onclick = async () => {
-    setStatus('чищу значки…')
+    const ok = confirm('Убрать лишние мяу.exe из параметров Windows?\n\nРабочий стол моргнёт. Потом закрой окно параметров и открой его заново. Steam можно снова включить в том же списке.')
+    if (!ok) return
+    setStatus('чищу значки, рабочий стол сейчас моргнёт…')
     try {
       const r = await window.cleanupAPI.cleanGhosts()
-      ghostsEl.textContent = `убрала ${r.icons || 0} значков и ${r.autostart || 0} автозапусков`
-      setStatus('готово. если список в настройках Windows ещё старый — открой его заново')
+      ghostsEl.textContent = 'удалила ' + (r.deleted || 0) + ' из ' + (r.found || 0) +
+        (r.explorer ? '. проводник перезапущен' : '')
+      setStatus('закрой «Параметры» и открой снова — лишние мяу должны пропасть')
     } catch (e) {
       setStatus('не получилось: ' + e)
     }
@@ -168,7 +179,7 @@
     if (!files.length) return
     setStatus('удаляю…')
     const r = await window.cleanupAPI.deleteExes(files)
-    setStatus(`удалила ${r.deleted.length}` + (r.failed.length ? `, не вышло: ${r.failed.length}` : ''))
+    setStatus('удалила ' + r.deleted.length + (r.failed.length ? ', не вышло: ' + r.failed.length : ''))
     scan()
   }
 

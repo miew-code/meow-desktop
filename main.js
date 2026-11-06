@@ -1148,10 +1148,17 @@ function openCleanupWindow() {
 }
 
 ipcMain.handle('cleanup:scan', async () => {
-  return cleanup.scan(app, getUserExePath())
+  return cleanup.scan(app, getUserExePath(), process.execPath)
 })
 ipcMain.handle('cleanup:ghosts', async () => {
-  return cleanup.cleanGhosts(app, getUserExePath())
+  // Жёсткая чистка: все записи мяу кроме текущей + кэш TrayNotify +
+  // перезапуск проводника. Иначе страница параметров Windows не обновляется.
+  return cleanup.cleanGhosts(app, getUserExePath(), {
+    execPath: process.execPath,
+    aggressive: true,
+    restartExplorer: true,
+    wipeCache: true,
+  })
 })
 ipcMain.handle('cleanup:delete-exes', async (_e, files) => {
   return cleanup.deleteFiles(Array.isArray(files) ? files : [], getUserExePath())
@@ -1523,7 +1530,7 @@ async function startApp() {
   if (!tray) await createTray()
   if (!mainWindow) createWindow()
   cleanupOldExe()
-  cleanup.cleanGhosts(app, getUserExePath()).catch((e) => {
+  cleanup.cleanGhosts(app, getUserExePath(), { execPath: process.execPath }).catch((e) => {
     console.error('[cleanup] ghosts', e)
   })
   pollWidgets()

@@ -1,32 +1,79 @@
 // Чистка следов старых portable-версий на Windows.
 //
 // Portable exe каждый запуск распаковывается в НОВУЮ папку %TEMP%.
-// Если AppUserModelID не задан, Windows запоминает каждый такой путь
-// как отдельное приложение — отсюда пачка «мяу.exe» в «выбор значков
-// на панели задач». Этот модуль:
-//   1) стирает мёртвые записи NotifyIconSettings / автозапуска;
-//   2) находит старые exe в Downloads/Desktop и рядом с текущим;
-//   3) умеет полностью удалить мяу (автозапуск + опционально userData + сам exe).
+// Windows запоминает каждый путь как отдельный значок в
+// «Параметры → значки панели задач». Чистка:
+//   1) записи NotifyIconSettings + автозапуск;
+//   2) кэш TrayNotify (IconStreams) — иначе Параметры не забывают список;
+//   3) перезапуск explorer, чтобы страница параметров обновилась;
+//   4) старые exe в Downloads/Desktop;
+//   5) полный uninstall.
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
-const { execFile } = require('child_process')
+const { execFile, spawn } = require('child_process')
 
 const APP_ID = 'ru.miew.meow'
 const EXE_NAME_RE = /^(meow-desktop.*\.exe(?:\.old)?|мяу\.exe(?:\.old)?)$/i
 
-function runPs1(app, body) {
-  const file = path.join(app.getPath('userData'), 'meow-cleanup.ps1')
-  fs.writeFileSync(file, '\uFEFF' + body, 'utf8')
+function decodeWin(buf) {
+  if (!buf) return ''
+  if (!Buffer.isBuffer(buf)) return String(buf)
+  if (buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xFE) return buf.slice(2).toString('utf16le')
+  let zeros = 0
+  const n = Math.min(buf.length, 80)
+  for (let i = 1; i < n; i += 2) if (buf[i] === 0) zeros++
+  if (zeros > 8) return buf.toString('utf16le')
+  return buf.toString('utf8')
+}
+
+function parseCleanOut(text) {
+  const num = (key) => {
+    const m = String(text || '').match(new RegExp(key + '=(\\d+)'))
+    return m ? Number(m[1]) : 0
+  }
+  const entries = []
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (!line.startsWith('ENTRY|')) continue
+    const parts = line.split('|')
+    entries.push({ keep: parts[1] === 'KEEP', path: parts.slice(2).join('|') })
+  }
+  return {
+    found: num('FOUND'),
+    deleted: num('DELETED'),
+    kept: num('KEPT'),
+    autostart: num('AUTO'),
+    cache: /CACHE=1/.test(text),
+    explorer: /EXPLORER=1/.test(text),
+    entries,
+  }
+}
+
+function runCleanPs1(app, { keep1, keep2, mode, restartExplorer, wipeTrayCache }) {
+  const src = path.join(__dirname, 'cleanup', 'clean-icons.ps1')
+  const dest = path.join(app.getPath('userData'), 'meow-cleanup.ps1')
+  const raw = fs.readFileSync(src)
+  const withBom = (raw.length >= 3 && raw[0] === 0xEF && raw[1] === 0xBB && raw[2] === 0xBF)
+    ? raw
+    : Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), raw])
+  fs.writeFileSync(dest, withBom)
+  const args = [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', dest,
+    '-Keep1', keep1 || 'none',
+    '-Keep2', keep2 || 'none',
+    '-Mode', mode || 'Quiet',
+  ]
+  if (restartExplorer) args.push('-RestartExplorer')
+  if (wipeTrayCache) args.push('-WipeTrayCache')
   return new Promise((resolve) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file],
-      { windowsHide: true, timeout: 45000 },
-      (err, stdout) => {
-        resolve({ ok: !err, stdout: String(stdout || ''), error: err ? String(err.message) : null })
-      },
-    )
+    execFile('powershell.exe', args, { windowsHide: true, timeout: 60000, encoding: 'buffer' }, (err, stdout, stderr) => {
+      const text = decodeWin(stdout) + '\n' + decodeWin(stderr)
+      const parsed = parseCleanOut(text)
+      parsed.ok = !err || parsed.deleted > 0 || parsed.found >= 0
+      parsed.error = err ? String(err.message) : null
+      parsed.raw = text.slice(0, 2000)
+      resolve(parsed)
+    })
   })
 }
 
@@ -82,60 +129,29 @@ function extraUserDataDirs(app) {
   return candidates
 }
 
-// Тихая чистка при старте: только реестр и автозапуск на несуществующие пути.
-// Чужие exe в Downloads НЕ трогаем без явной кнопки в окне уборки.
-async function cleanGhosts(app, currentExe) {
-  if (process.platform !== 'win32') return { icons: 0, autostart: 0 }
-  const exeEsc = currentExe.replace(/'/g, "''")
-  const body = `
-$ErrorActionPreference = 'SilentlyContinue'
-$current = '${exeEsc}'
-$icons = 0
-$auto = 0
-$root = 'HKCU:\\Control Panel\\NotifyIconSettings'
-if (Test-Path $root) {
-  Get-ChildItem $root | ForEach-Object {
-    $p = Get-ItemProperty $_.PSPath
-    $exePath = $p.ExecutablePath
-    if (-not $exePath) { return }
-    $looksOurs = $exePath -match 'meow-desktop|мяу\\.exe|\\\\мяу\\\\'
-    if (-not $looksOurs) { return }
-    $alive = Test-Path -LiteralPath $exePath
-    $isCurrent = [string]::Equals($exePath, $current, [StringComparison]::OrdinalIgnoreCase)
-    if (-not $isCurrent -and (-not $alive -or $exePath -match '\\Temp\\')) {
-      Remove-Item -LiteralPath $_.PSPath -Recurse -Force
-      $script:icons++
-    }
-  }
-}
-$run = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
-if (Test-Path $run) {
-  $props = Get-ItemProperty $run
-  $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object {
-    $val = [string]$_.Value
-    if ($val -notmatch 'meow-desktop|мяу\\.exe|\\\\мяу\\\\') { return }
-    $raw = ($val -replace '^"+|"+$','')
-    $alive = Test-Path -LiteralPath $raw
-    $isCurrent = [string]::Equals($raw, $current, [StringComparison]::OrdinalIgnoreCase)
-    if (-not $isCurrent -and -not $alive) {
-      Remove-ItemProperty -Path $run -Name $_.Name -Force
-      $script:auto++
-    }
-  }
-}
-Write-Output ("ICONS=" + $icons)
-Write-Output ("AUTO=" + $auto)
-`
-  const res = await runPs1(app, body)
-  const icons = Number((res.stdout.match(/ICONS=(\d+)/) || [])[1] || 0)
-  const autostart = Number((res.stdout.match(/AUTO=(\d+)/) || [])[1] || 0)
-  return { icons, autostart, ok: res.ok }
+async function listGhosts(app, currentExe, execPath) {
+  if (process.platform !== 'win32') return { found: 0, kept: 0, entries: [] }
+  return runCleanPs1(app, { keep1: currentExe, keep2: execPath, mode: 'List' })
 }
 
-async function scan(app, currentExe) {
+// Тихая чистка при старте: только мёртвые/temp пути, без перезапуска проводника.
+async function cleanGhosts(app, currentExe, opts = {}) {
+  if (process.platform !== 'win32') return { found: 0, deleted: 0, autostart: 0 }
+  const execPath = opts.execPath || process.execPath
+  const aggressive = !!opts.aggressive
+  return runCleanPs1(app, {
+    keep1: currentExe,
+    keep2: execPath,
+    mode: aggressive ? 'Aggressive' : 'Quiet',
+    restartExplorer: !!opts.restartExplorer,
+    wipeTrayCache: !!opts.wipeCache,
+  })
+}
+
+async function scan(app, currentExe, execPath) {
   const ghosts = process.platform === 'win32'
-    ? await cleanGhosts(app, currentExe)
-    : { icons: 0, autostart: 0 }
+    ? await listGhosts(app, currentExe, execPath || process.execPath)
+    : { found: 0, kept: 0, entries: [] }
   return {
     currentExe,
     leftovers: collectLeftoverExes(currentExe),
@@ -193,15 +209,24 @@ Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\
 $root = 'HKCU:\\Control Panel\\NotifyIconSettings'
 if (Test-Path $root) {
   Get-ChildItem $root | ForEach-Object {
-    $exePath = (Get-ItemProperty $_.PSPath).ExecutablePath
-    if ($exePath -and ($exePath -match 'meow-desktop|мяу\\.exe|\\\\мяу\\\\')) {
+    $blob = ''
+    $pr = Get-ItemProperty $_.PSPath
+    foreach ($p in $pr.PSObject.Properties) { $blob += [string]$p.Value }
+    $l = $blob.ToLowerInvariant()
+    if ($l.Contains('meow-desktop') -or $l.Contains('мяу.exe') -or $l.Contains('трекер бытовых')) {
       Remove-Item -LiteralPath $_.PSPath -Recurse -Force
     }
   }
 }
+$tn = 'HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\TrayNotify'
+Remove-ItemProperty -Path $tn -Name IconStreams -Force
+Remove-ItemProperty -Path $tn -Name PastIconsStream -Force
 Remove-Item -LiteralPath $exe -Force
 Remove-Item -LiteralPath ($exe + '.old') -Force
 ${userDataBlock}
+Stop-Process -Name explorer -Force
+Start-Sleep -Milliseconds 800
+Start-Process explorer
 Remove-Item -LiteralPath $PSCommandPath -Force
 `
   fs.writeFileSync(ps1, '\uFEFF' + body, 'utf8')
@@ -210,7 +235,7 @@ Remove-Item -LiteralPath $PSCommandPath -Force
 
 function launchUninstaller(app, opts) {
   const ps1 = writeUninstallScript(app, opts)
-  const child = require('child_process').spawn(
+  const child = spawn(
     'powershell.exe',
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1],
     { detached: true, stdio: 'ignore', windowsHide: true },
@@ -222,6 +247,7 @@ function launchUninstaller(app, opts) {
 module.exports = {
   APP_ID,
   scan,
+  listGhosts,
   cleanGhosts,
   deleteFiles,
   launchUninstaller,
