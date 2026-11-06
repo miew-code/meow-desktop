@@ -260,6 +260,9 @@
      Конвертировано из widget-layout (1).css (px) скриптом
      scripts/convert-css-to-percent.py. */
 .header-label {
+  /* v2.4.1: скрыт по просьбе пользователя. Если захочешь вернуть —
+     удали display:none и восстанови позицию ниже. */
+  display: none !important;
   position: absolute;
   top: 13.60%;
   left: 39.25%;
@@ -284,10 +287,12 @@
 
 .main-task {
   position: absolute;
-  top: 17.80%;
+  top: 14%;
   left: 23.96%;
   width: 50.57%;
-  font-family: 'Caveat', cursive;
+  /* v2.4.1: Comfortaa вместо Caveat — по просьбе пользователя.
+     top 17.80% → 14% — подвинул наверх после скрытия header-label. */
+  font-family: 'Comfortaa', sans-serif;
   font-size: 1em;
   font-weight: 800;
   color: #46164b;
