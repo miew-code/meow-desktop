@@ -241,13 +241,13 @@
   }
 
   /* Ёжик-стикер — position:absolute, координаты из CSS пользователя
-     (генерируются редактором). Дефолт — правый верх. */
+     (генерируются редактором). v2.4.2: новая раскладка. */
   .shadow-sticker {
     position: absolute;
-    top: 14.20%;
-    left: 75.28%;
-    width: 24.72%;
-    height: 35.80%;
+    top: 8.20%;
+    left: 76.42%;
+    width: 23.58%;
+    height: 27.00%;
     z-index: 6;
     pointer-events: none;
     object-fit: contain;
@@ -257,28 +257,14 @@
   }
 
   /* Координаты в ПРОЦЕНТАХ от 530×500 — масштабируются при ресайзе виджета.
-     Конвертировано из widget-layout (1).css (px) скриптом
-     scripts/convert-css-to-percent.py. */
-.header-label {
-  /* v2.4.1: скрыт по просьбе пользователя. Если захочешь вернуть —
-     удали display:none и восстанови позицию ниже. */
-  display: none !important;
-  position: absolute;
-  top: 13.60%;
-  left: 39.25%;
-  width: 25.85%;
-  font-size: 1em;
-  font-weight: 700;
-  color: #C2185B;
-  border-bottom: 1.5px solid rgba(194,24,91,0.45);
-  padding-bottom: 1px;
-}
+     v2.4.2: конвертировано из widget-layout (1).css (px) через
+     scripts/convert-css-v2.py. Убраны: header-label, to-line, category-line. */
 
 .tag-line {
   position: absolute;
-  top: 52.60%;
-  left: 15.66%;
-  width: 68.87%;
+  top: 61.20%;
+  left: 14.34%;
+  width: 55.85%;
   font-size: 0.75em;
   font-weight: 800;
   color: #8B5E83;
@@ -287,11 +273,9 @@
 
 .main-task {
   position: absolute;
-  top: 14%;
-  left: 23.96%;
-  width: 50.57%;
-  /* v2.4.1: Comfortaa вместо Caveat — по просьбе пользователя.
-     top 17.80% → 14% — подвинул наверх после скрытия header-label. */
+  top: 17.00%;
+  left: 22.64%;
+  width: 50.75%;
   font-family: 'Comfortaa', sans-serif;
   font-size: 1em;
   font-weight: 800;
@@ -307,9 +291,9 @@
 
 .subtask {
   position: absolute;
-  top: 38.40%;
-  left: 13.21%;
-  width: 60.38%;
+  top: 44.20%;
+  left: 13.40%;
+  width: 71.89%;
   font-size: 0.69em;
   font-weight: 600;
   color: #8B5E83;
@@ -317,34 +301,11 @@
   word-wrap: break-word;
 }
 
-.category-line {
-  position: absolute;
-  top: 66.00%;
-  left: 13.40%;
-  width: 39.81%;
-  font-size: 0.69em;
-  font-weight: 400;
-  color: #4A2C4D;
-  word-wrap: break-word;
-}
-
 .from-line {
   position: absolute;
-  top: 56.20%;
-  left: 61.13%;
-  width: 21.70%;
-  font-size: 0.875em;
-  font-weight: 600;
-  color: #4A2C4D;
-  text-align: right;
-  word-wrap: break-word;
-}
-
-.to-line {
-  position: absolute;
-  top: 61.00%;
-  left: 59.81%;
-  width: 23.21%;
+  top: 91.60%;
+  left: 48.49%;
+  width: 20.57%;
   font-size: 0.875em;
   font-weight: 600;
   color: #4A2C4D;
@@ -354,9 +315,9 @@
 
 .priority-line {
   position: absolute;
-  top: 60.80%;
-  left: 13.02%;
-  width: 37.55%;
+  top: 66.20%;
+  left: 13.58%;
+  width: 39.25%;
   font-size: 0.94em;
   font-weight: 600;
   color: #4A2C4D;
@@ -365,9 +326,9 @@
 
 .reminder {
   position: absolute;
-  top: 81.80%;
-  left: 17.74%;
-  width: 56.79%;
+  top: 77.60%;
+  left: 7.36%;
+  width: 65.28%;
   font-size: 1.25em;
   font-weight: 700;
   color: #C2185B;
@@ -377,8 +338,8 @@
 
 .refresh-btn {
   position: absolute;
-  top: 88.40%;
-  left: 47.36%;
+  top: 33.60%;
+  left: 14.15%;
   width: 5.09%;
   height: 5.20%;
   font-size: 1.625em;
@@ -583,15 +544,12 @@
          Состояние меняет иконку: 📌 (закреплён) / пусто (не закреплён). -->
     <button class="pin-btn" id="pinBtn" title="Закрепить поверх окон" aria-label="Закрепить"></button>
 
-    <!-- Текстовые блоки. v2.1.0: position:absolute (без shape-outside). -->
+    <!-- Текстовые блоки. v2.4.2: убраны header-label, to-line, category-line. -->
     <div class="content">
-      <span class="header-label" id="headerLabel">Новая задачка!</span>
       <span class="tag-line" id="tagLine" style="display:none"></span>
       <div class="main-task" id="title"></div>
       <div class="subtask" id="description" style="display:none"></div>
-      <div class="to-line" id="toLine" style="display:none"></div>
       <div class="from-line" id="fromLine" style="display:none"></div>
-      <div class="category-line" id="categoryLine" style="display:none"></div>
       <div class="priority-line" id="priorityLine" style="display:none"></div>
       <div class="reminder" id="reminder"></div>
       <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
@@ -808,15 +766,6 @@
       desc.style.display = 'none'
     }
 
-    // Кому: — получатель
-    const toLine = document.getElementById('toLine')
-    if (task.assignedTo && USER_LABELS[task.assignedTo]) {
-      toLine.textContent = 'Кому: ' + USER_LABELS[task.assignedTo]
-      toLine.style.display = 'block'
-    } else {
-      toLine.style.display = 'none'
-    }
-
     // От: — отправитель
     const fromLine = document.getElementById('fromLine')
     if (task.createdBy && USER_NAMES_FROM[task.createdBy]) {
@@ -824,16 +773,6 @@
       fromLine.style.display = 'block'
     } else {
       fromLine.style.display = 'none'
-    }
-
-    // Категория:
-    const categoryLine = document.getElementById('categoryLine')
-    const cat = CATEGORY_LABELS[task.category]
-    if (cat) {
-      categoryLine.textContent = 'Категория: ' + cat
-      categoryLine.style.display = 'block'
-    } else {
-      categoryLine.style.display = 'none'
     }
 
     // Приоритет:
