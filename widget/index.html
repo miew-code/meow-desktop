@@ -36,11 +36,27 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    /* v2.2.9: -webkit-app-region: drag ВЕРНУЛИ на весь .widget.
-       Прозрачность + drag работают нормально (как было до моих правок ПКМ).
-       Контекстное меню теперь показывается через widget.on('system-context-menu')
-       в main.js — это Electron API, перехватывает системное меню Windows
-       ДО того, как оно появится. */
+    /* v2.3.7: анимация появления — opacity 0→1 + scale 0.9→1, 300ms.
+       Срабатывает при загрузке виджета (готов-to-show). */
+    animation: widget-appear 300ms ease-out;
+    transform-origin: center center;
+  }
+  @keyframes widget-appear {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  /* v2.2.9: -webkit-app-region: drag ВЕРНУЛИ на весь .widget.
+     Прозрачность + drag работают нормально (как было до моих правок ПКМ).
+     Контекстное меню теперь показывается через widget.on('system-context-menu')
+     в main.js — это Electron API, перехватывает системное меню Windows
+     ДО того, как оно появится. */
+  .widget {
     -webkit-app-region: drag;
   }
   /* no-drag зоны: кнопки (refresh, pin) — на них клики работают нормально */
