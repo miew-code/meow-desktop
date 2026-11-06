@@ -155,14 +155,43 @@ async function api(pathname, options = {}) {
 function stampWindowsIdentity(win) {
   if (process.platform !== 'win32' || !win || win.isDestroyed()) return
   try {
+    const exe = getUserExePath()
     win.setAppDetails({
       appId: cleanup.APP_ID,
-      appIconPath: path.join(__dirname, 'build', 'icon.png'),
-      relaunchCommand: `"${getUserExePath()}"`,
+      appIconPath: exe,
+      appIconIndex: 0,
+      relaunchCommand: `"${exe}"`,
       relaunchDisplayName: 'мяу',
     })
   } catch (e) {
     console.error('[appid]', e)
+  }
+}
+
+// Windows ищет отображаемое имя по AppUserModelID в ярлыке Пуска.
+// Без .lnk с id ru.miew.meow после сброса кэша значков пишет «Electron»
+// (так подписан распакованный electron.exe, rcedit выключен).
+function ensureAppShortcut() {
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  try {
+    const programs = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    fs.mkdirSync(programs, { recursive: true })
+    const lnk = path.join(programs, 'мяу.lnk')
+    const target = getUserExePath()
+    const opts = {
+      target,
+      cwd: path.dirname(target),
+      description: 'мяу — трекер бытовых задач',
+      appUserModelId: cleanup.APP_ID,
+      icon: target,
+      iconIndex: 0,
+    }
+    const op = fs.existsSync(lnk) ? 'replace' : 'create'
+    if (!shell.writeShortcutLink(lnk, op, opts)) {
+      console.error('[shortcut] writeShortcutLink вернул false')
+    }
+  } catch (e) {
+    console.error('[shortcut]', e)
   }
 }
 
@@ -537,9 +566,14 @@ function writeExternalUpdater() {
     '  Move-Item -LiteralPath $new -Destination $Dst -Force',
     "  Log 'moved (replace unavailable)'",
     '}',
-    'Start-Process -FilePath $Dst',
+    'try {',
+    '  $wd = Split-Path -LiteralPath $Dst',
+    '  Start-Process -LiteralPath $Dst -WorkingDirectory $wd',
+    "  Log 'spawned'",
+    '} catch {',
+    "  Log ('spawn failed: ' + $_.Exception.Message); throw",
+    '}',
     'Remove-Item -LiteralPath $Src -Force',
-    "Log 'spawned'",
   ].join('\n')
   fs.writeFileSync(UPDATER_PS1(), script, 'utf8')
   return UPDATER_PS1()
@@ -1544,6 +1578,7 @@ app.whenReady().then(async () => {
   // из-за антивируса — файл сохранён в userData/meow-update.exe, инфо в pending-update.json)
   if (await applyPendingUpdate()) return // выходим, запущен новый exe
 
+  ensureAppShortcut()
   loadStoredCreds()
   if (getAuth()) {
     await startApp()

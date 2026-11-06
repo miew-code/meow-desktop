@@ -21,6 +21,14 @@
 
 ## Последние изменения
 
+- 2026-11-06: **v2.4.6 — в параметрах снова «мяу», не Electron + перезапуск после обновления**.
+  После сброса кэша значков Windows смотрит AppUserModelID и без ярлыка
+  Пуска пишет FileDescription распакованного exe — «Electron» (`signAndEditExecutable:
+  false`, rcedit не ставит ProductName). На старте пишем
+  `%AppData%\Microsoft\Windows\Start Menu\Programs\мяу.lnk` с
+  `appUserModelId=ru.miew.meow` и иконкой из exe. Апдейтер: `Start-Process
+  -LiteralPath` + WorkingDirectory — `-FilePath` с кириллицей мог не
+  поднять приложение после подмены exe.
 - 2026-11-06: **v2.4.5 — параметры Windows реально забывают старые мяу.exe**.
   «Обновить список» смотрело только файлы на диске, поэтому в параметрах
   ничего не пропадало. Плюс PowerShell-чистка ломалась на `\Temp\` и
