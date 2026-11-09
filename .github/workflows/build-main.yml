@@ -6,6 +6,9 @@ name: build-main
 # Прогресс сборки приходит в Telegram (TELEGRAM_BOT_TOKEN/CHAT_ID).
 # Выкладку делает отдельный Linux-джоб (scp-экшены не работают на Windows).
 # Стабильные релизы — отдельно, по тегам v* (build.yml).
+# Артефакты Actions не используем (free-план орга: квота хранилища 500 МБ — её
+# уже выбивало накопившимися сборками). exe живёт в релизах: бегущий meow.exe +
+# история последних 10 версий (релизы квоту хранилища не занимают).
 
 on:
   workflow_dispatch: {}
@@ -74,6 +77,14 @@ jobs:
           V=$(node -p "require('./package.json').version")
           echo "APP_VERSION=$V" >> "$GITHUB_OUTPUT"
 
+      # История сборок: копия exe с версией в имени уйдёт в релиз рядом с бегущим
+      # meow.exe; deploy-джоб подчищает, оставляя 10 последних (см. deploy-download).
+      - name: Сделать копию exe с версией (история релиза)
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.APP_VERSION }}
+        run: cp dist/meow.exe "dist/meow-desktop-${APP_VERSION}.exe"
+
       # Бегущий prerelease: exe подменяется каждой сборкой.
       # Пользователю: Releases → «Последняя сборка (main)» → скачать meow.exe
       - name: Обновить prerelease «Последняя сборка»
@@ -89,14 +100,6 @@ jobs:
             Это бегущая prerelease-версия: exe подменяется каждой сборкой.
             Стабильные версии — в теговых релизах v*.
           files: dist/*.exe
-
-      # Артефакт рана — источник для deploy-джоба и история сборок на 90 дней
-      - name: Сохранить exe как артефакт рана
-        uses: actions/upload-artifact@v4
-        with:
-          name: meow-desktop-portable-${{ github.run_number }}
-          path: dist/*.exe
-          if-no-files-found: error
 
       - name: Сообщить в TG о провале
         if: failure()
@@ -120,11 +123,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Скачать собранный exe
-        uses: actions/download-artifact@v4
-        with:
-          name: meow-desktop-portable-${{ github.run_number }}
-          path: artifact
+      # exe забираем из релиза v-latest (артефакты больше не используем)
+      - name: Скачать meow.exe из релиза v-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v-latest --repo "$GITHUB_REPOSITORY" --pattern 'meow.exe' --dir artifact
 
       - name: Собрать выкладку (exe + version.json)
         run: |
@@ -156,6 +159,20 @@ jobs:
             cd /var/www/meow-download
             find . -maxdepth 1 -name 'meow-desktop-*.exe' -delete
             ls -la
+
+      # История сборок в релизе не растёт бесконечно: держим последние 10 версий
+      - name: Оставить в истории релиза 10 последних версий
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v-latest" \
+            --jq '[.assets[] | select(.name | startswith("meow-desktop-")) | {id, at:.created_at}]
+                  | sort_by(.at) | .[:-10][] | .id' \
+            | while read -r id; do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+              done
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v-latest" \
+            --jq '"history_versions_left=" + ([.assets[] | select(.name | startswith("meow-desktop-"))] | length | tostring)'
 
       - name: Сообщить в TG о готовности
         env:
