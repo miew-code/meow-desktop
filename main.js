@@ -310,6 +310,63 @@ function createWindow() {
       }
     `).catch(() => {})
 
+    // v2.4.4: инжектим кнопку "показать виджет" в каждую карточку задачи.
+    // Кнопка в стиле борды — маленькая иконка-записка, появляется при наведении.
+    mainWindow.webContents.insertCSS(`
+      .meow-widget-btn {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        border: none;
+        background: transparent;
+        color: #8B5E83;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+        transition: all 0.15s;
+        opacity: 0;
+      }
+      .meow-widget-btn:hover {
+        background: rgba(255, 179, 217, 0.3);
+        color: #C2185B;
+        opacity: 1 !important;
+      }
+      [id^="task-"]:hover .meow-widget-btn {
+        opacity: 0.5;
+      }
+      .meow-widget-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+    `)
+    mainWindow.webContents.executeJavaScript(`
+      function addWidgetButtons() {
+        document.querySelectorAll('[id^="task-"]').forEach(function(card) {
+          if (card.querySelector('.meow-widget-btn')) return;
+          var id = card.id.replace('task-', '');
+          var btn = document.createElement('button');
+          btn.className = 'meow-widget-btn';
+          btn.title = 'Показать виджет на рабочем столе';
+          btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg>';
+          btn.onclick = function(e) {
+            e.stopPropagation();
+            e.preventDefault();
+            if (window.win && window.win.showWidget) window.win.showWidget(id);
+          };
+          card.style.position = card.style.position || 'relative';
+          card.appendChild(btn);
+        });
+      }
+      addWidgetButtons();
+      var observer = new MutationObserver(function() { addWidgetButtons(); });
+      observer.observe(document.body, { childList: true, subtree: true });
+    `).catch(() => {})
+
     // B14: в dev-режиме открываем DevTools
     if (IS_DEV) {
       mainWindow.webContents.openDevTools({ mode: 'detach' })
@@ -1290,6 +1347,38 @@ ipcMain.on('close-widget', (event) => {
 
 // Кнопка обновления в углу виджета — триггерит свежий опрос API,
 // после которого pollWidgets сам пушит task:update во все виджеты.
+// v2.4.4: открыть виджет для конкретной задачи с борды (кнопка 📌 на карточке).
+// Не зависит от фильтра shouldAutoOpen — открывает любую задачу.
+ipcMain.on('board:show-widget', (event, taskId) => {
+  if (!taskId) return
+  // Ищем задачу в кэше
+  const task = lastTasksCache.find(t => String(t.id) === String(taskId))
+  if (!task) {
+    // Может быть в кэше, но не подошла под фильтр shouldAutoOpen.
+    // Опросим API принудительно, потом откроем.
+    pollWidgets().then(() => {
+      const fresh = lastTasksCache.find(t => String(t.id) === String(taskId))
+      if (fresh) {
+        if (!widgetWindows.has(taskId)) {
+          createWidget(taskId, fresh)
+        } else {
+          const w = widgetWindows.get(taskId)
+          if (w && !w.isDestroyed() && !w.isVisible()) w.show()
+          w?.focus()
+        }
+      }
+    })
+    return
+  }
+  if (!widgetWindows.has(taskId)) {
+    createWidget(taskId, task)
+  } else {
+    const w = widgetWindows.get(taskId)
+    if (w && !w.isDestroyed() && !w.isVisible()) w.show()
+    w?.focus()
+  }
+})
+
 ipcMain.on('widget:refresh', () => {
   pollWidgets()
 })
