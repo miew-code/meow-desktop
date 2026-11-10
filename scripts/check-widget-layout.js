@@ -28,28 +28,41 @@ const WIDGET_HTML = path.join(REPO_ROOT, 'widget', 'index.html')
 const OUT_DIR = path.join(REPO_ROOT, 'download')
 
 // Целевые зоны в пикселях виджета 530×500 (из docs/widget-zones.md).
-// v2.4.1–v2.4.2 из виджета убраны блоки «Новая задачка» (headerLabel),
-// «Кому» (toLine) и «Категория» (categoryLine) — из зон они тоже убраны.
+// v2.5.1: зоны = раскладка из виджет-редактора (v2.4.2, «widget-layout (1).css»),
+// утверждённая владельцем 10.11 — измерены по живому рендеру. v2.5.0 временно
+// возвращал старые зоны (до-редакторная спека) — откачено: раскладка владельца
+// первична, спека следует за ней. Убранные блоки (headerLabel, toLine,
+// categoryLine) в зонах отсутствуют.
 const TEXT_ZONES = {
-  tag_line:     { x0: 109, y0: 157, x1: 284, y1: 173, minOverlap: 60 },
-  title:        { x0: 131, y0: 98,  x1: 377, y1: 146, minOverlap: 60 },
-  description:  { x0: 76,  y0: 173, x1: 380, y1: 236, minOverlap: 40 },
-  fromLine:     { x0: 344, y0: 255, x1: 442, y1: 270, minOverlap: 60 },
-  priorityLine: { x0: 172, y0: 361, x1: 352, y1: 379, minOverlap: 60 },
-  reminder:     { x0: 120, y0: 380, x1: 391, y1: 406, minOverlap: 60 },
-  refreshBtn:   { x0: 251, y0: 422, x1: 278, y1: 448, minOverlap: 80 },
+  tag_line:     { x0: 68,  y0: 300, x1: 380, y1: 326, minOverlap: 60 },
+  title:        { x0: 112, y0: 79,  x1: 400, y1: 170, minOverlap: 60 },
+  description:  { x0: 63,  y0: 215, x1: 460, y1: 253, minOverlap: 40 },
+  fromLine:     { x0: 249, y0: 452, x1: 374, y1: 479, minOverlap: 60 },
+  priorityLine: { x0: 64,  y0: 325, x1: 288, y1: 354, minOverlap: 60 },
+  reminder:     { x0: 31,  y0: 382, x1: 393, y1: 418, minOverlap: 60 },
+  refreshBtn:   { x0: 67,  y0: 162, x1: 110, y1: 200, minOverlap: 80 },
 }
 
 // Запретные зоны — текст НЕ должен пересекать ни одну (даже частично).
+// v2.5.1: перемерены по ФАКТИЧЕСКОЙ подложке build/widget-design.png (v2.1.0:
+// «пустая подложка + отдельный стикер ёжика») и CSS .shadow-sticker. Красная
+// тетрадная вертикаль из старого скина удалена — в новой подложке её нет.
 const FORBIDDEN = {
-  shadow:           { x0: 382, y0: 106, x1: 500, y1: 250 },
-  push_pin:         { x0: 248, y0: 21,  x1: 309, y1: 69  },
-  paperclip:        { x0: 418, y0: 24,  x1: 461, y1: 88  },
-  binder_clip:      { x0: 25,  y0: 231, x1: 82,  y1: 287 },
-  washi_tape_left:  { x0: 30,  y0: 404, x1: 106, y1: 465 },
-  washi_tape_floral:{ x0: 371, y0: 396, x1: 478, y1: 467 },
-  pixel_hearts:     { x0: 71,  y0: 82,  x1: 115, y1: 165 },
-  holes_row:        { x0: 106, y0: 45,  x1: 415, y1: 72  },
+  shadow:           { x0: 405, y0: 41,  x1: 530, y1: 176 },
+  push_pin:         { x0: 229, y0: 12,  x1: 311, y1: 66  },
+  paperclip:        { x0: 424, y0: 19,  x1: 483, y1: 98  },
+  pixel_hearts:     { x0: 71,  y0: 84,  x1: 109, y1: 151 },
+  binder_clip:      { x0: 18,  y0: 237, x1: 68,  y1: 294 },
+  washi_tape_left:  { x0: 16,  y0: 373, x1: 90,  y1: 472 },
+  washi_tape_floral:{ x0: 382, y0: 405, x1: 478, y1: 474 },
+  holes_row:        { x0: 103, y0: 26,  x1: 325, y1: 66  },
+}
+
+// Дизайнерские допущения (утверждены владельцем, v2.4.2): reminder левым
+// краем слегка заходит на полупрозрачную васи-ленту слева — так задумано,
+// читаемо, НЕ считать наездом.
+const ALLOWED_ON = {
+  reminder: ['washi_tape_left'],
 }
 
 const MOCK_TASK = {
@@ -104,6 +117,10 @@ async function main() {
     document.body.classList.add('has-design')
     const task = window.__MOCK_TASK
     const $ = id => document.getElementById(id)
+    // Стикер ёжика: в живом приложении его показывает renderTask при has-design.
+    // Валидатор кормит DOM напрямую — повторяем логику, чтобы скриншот был честным.
+    const st = $('shadowSticker')
+    if (st) st.style.display = document.body.classList.contains('has-design') ? 'block' : 'none'
     $('tagLine').textContent = '#' + task.tag; $('tagLine').style.display = 'inline'
     $('title').textContent = task.title
     $('description').textContent = task.description; $('description').style.display = 'block'
@@ -178,6 +195,7 @@ async function main() {
   for (const [fkey, zone] of Object.entries(FORBIDDEN)) {
     for (const [bkey, box] of Object.entries(boxes)) {
       if (!box || box.missing) continue
+      if ((ALLOWED_ON[bkey] || []).includes(fkey)) continue
       const actual = { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 }
       const ov = overlapPct(actual, zone)
       if (ov > 1) {
