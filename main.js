@@ -316,7 +316,7 @@ function createWindow() {
       .meow-widget-btn {
         position: absolute;
         top: 8px;
-        right: 8px;
+        right: 32px;
         width: 24px;
         height: 24px;
         border-radius: 6px;
