@@ -316,7 +316,7 @@ function createWindow() {
       .meow-widget-btn {
         position: absolute;
         top: 8px;
-        right: 32px;
+        right: 8px;
         width: 24px;
         height: 24px;
         border-radius: 6px;
@@ -360,6 +360,11 @@ function createWindow() {
           };
           card.style.position = card.style.position || 'relative';
           card.appendChild(btn);
+          // Если в карточке есть иконка Flame (срочно) — сдвигаем кнопку левее
+          var hasFlame = card.querySelector('svg.lucide-flame, svg[class*="pulse-urgent"]');
+          if (hasFlame) {
+            btn.style.right = '32px';
+          }
         });
       }
       addWidgetButtons();
