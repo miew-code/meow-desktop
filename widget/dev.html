@@ -235,7 +235,7 @@
       $('priorityLine').textContent = task.priority ? 'Приоритет: ' + ({normal:'Обычная',urgent:'Срочная'})[task.priority] : ''
       $('priorityLine').style.display = task.priority ? 'block' : 'none'
       let rem = 'Напомню через 5 минут!'
-      if (task.remindPaused) rem = '🔕 напоминания на паузе'
+      if (task.remindPaused) rem = '😴 напоминания на паузе'
       else if (task.dueAt) {
         const dt = new Date(task.dueAt)
         rem = '⏰ напомню: ' + dt.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })

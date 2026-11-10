@@ -1,22 +1,29 @@
 // scripts/check-widget-layout.js
 // Валидатор раскладки виджета. Рендерит widget/index.html через Playwright
-// с тестовым таском, измеряет реальные bbox'ы текстовых блоков и проверяет:
+// с тестовым таском в ДВУХ размерах (530×500 и 250×250), измеряет реальные
+// bbox'ы текстовых блоков и проверяет:
 //  1) каждый блок попал в свою целевую зону (см. docs/widget-zones.md);
 //  2) ни один блок не пересекает запретные зоны (Shadow, декор);
-//  3) сохраняет скриншот для VLM-проверки.
+//  3) никто не вылезает за границы виджета 530×500;
+//  4) (v2.5.2) reminder отцентрован: центр строки ≈ 265 (50% ширины 530);
+//  5) (v2.5.2) мини-виджет 250×250 (дефолтное окно): reminder одной строкой,
+//     по центру и в границах; fromLine в границах.
+// Сохраняет скриншоты обоих размеров для VLM-проверки.
 //
 // Запуск из корня meow-desktop:
 //   node scripts/check-widget-layout.js
+//   (при глобальном playwright: NODE_PATH=$(npm root -g) node …)
 //
 // Выход:
 //   0 — всё окей
 //   1 — есть проблемы (выводит описание)
+//   2 — окружение сломано (нет файла/браузера)
 //
 // Зависимости: playwright. Установка:
 //   npm i -D playwright
 //   npx playwright install chromium
 //
-// Если не получается запустить — открой скриншот руками и сверься
+// Если не получается запустить — открой скриншоты руками и сверься
 // с docs/widget-layout-guide.png.
 
 const { chromium } = require('playwright')
@@ -29,17 +36,18 @@ const OUT_DIR = path.join(REPO_ROOT, 'download')
 
 // Целевые зоны в пикселях виджета 530×500 (из docs/widget-zones.md).
 // v2.5.1: зоны = раскладка из виджет-редактора (v2.4.2, «widget-layout (1).css»),
-// утверждённая владельцем 10.11 — измерены по живому рендеру. v2.5.0 временно
-// возвращал старые зоны (до-редакторная спека) — откачено: раскладка владельца
-// первична, спека следует за ней. Убранные блоки (headerLabel, toLine,
-// categoryLine) в зонах отсутствуют.
+// утверждённая владельцем 10.11 — измерены по живому рендеру.
+// v2.5.2: reminder отцентрован (left 50% + translateX(-50%), top 75.60%) —
+// зона перемерена (110,372 → 420,408); fromLine сдвинут левее (left 44%) —
+// зона 228,452 → 347,479. Убранные блоки (headerLabel, toLine, categoryLine)
+// в зонах отсутствуют.
 const TEXT_ZONES = {
   tag_line:     { x0: 68,  y0: 300, x1: 380, y1: 326, minOverlap: 60 },
   title:        { x0: 112, y0: 79,  x1: 400, y1: 170, minOverlap: 60 },
   description:  { x0: 63,  y0: 215, x1: 460, y1: 253, minOverlap: 40 },
-  fromLine:     { x0: 249, y0: 452, x1: 374, y1: 479, minOverlap: 60 },
+  fromLine:     { x0: 228, y0: 452, x1: 347, y1: 479, minOverlap: 60 },
   priorityLine: { x0: 64,  y0: 325, x1: 288, y1: 354, minOverlap: 60 },
-  reminder:     { x0: 31,  y0: 382, x1: 393, y1: 418, minOverlap: 60 },
+  reminder:     { x0: 110, y0: 372, x1: 420, y1: 408, minOverlap: 60 },
   refreshBtn:   { x0: 67,  y0: 162, x1: 110, y1: 200, minOverlap: 80 },
 }
 
@@ -58,12 +66,10 @@ const FORBIDDEN = {
   holes_row:        { x0: 103, y0: 26,  x1: 325, y1: 66  },
 }
 
-// Дизайнерские допущения (утверждены владельцем, v2.4.2): reminder левым
-// краем слегка заходит на полупрозрачную васи-ленту слева — так задумано,
-// читаемо, НЕ считать наездом.
-const ALLOWED_ON = {
-  reminder: ['washi_tape_left'],
-}
+// Дизайнерские допущения v2.4.2 (reminder мог заходить на левую васи-ленту)
+// ОТМЕНЕНЫ в v2.5.2: reminder отцентрован и не должен пересекать декор вовсе
+// (низ reminder не доходит до washi_tape_floral, запас ≥2px).
+const ALLOWED_ON = {}
 
 const MOCK_TASK = {
   id: 'check-1', status: 'todo',
@@ -85,15 +91,54 @@ function overlapPct(a, b) {
   return aArea <= 0 ? 0 : (inter / aArea) * 100
 }
 
-async function main() {
-  if (!fs.existsSync(WIDGET_HTML)) {
-    console.error(`✗ Не найден ${WIDGET_HTML}. Запускай из корня meow-desktop.`)
-    process.exit(2)
-  }
+// Заполняет DOM тестовым таском (как это делает renderTask в живом приложении)
+// и возвращает bbox'ы всех блоков. Выполняется В СТРАНИЦЕ.
+const fillAndMeasure = () => {
+  document.body.classList.add('has-design')
+  const task = window.__MOCK_TASK
+  const $ = id => document.getElementById(id)
+  // Стикер ёжика: в живом приложении его показывает renderTask при has-design.
+  // Валидатор кормит DOM напрямую — повторяем логику, чтобы скриншот был честным.
+  const st = $('shadowSticker')
+  if (st) st.style.display = document.body.classList.contains('has-design') ? 'block' : 'none'
+  $('tagLine').textContent = '#' + task.tag; $('tagLine').style.display = 'inline'
+  $('title').textContent = task.title
+  $('description').textContent = task.description; $('description').style.display = 'block'
+  $('fromLine').textContent = 'От: Полечки'; $('fromLine').style.display = 'block'
+  $('priorityLine').textContent = 'Приоритет: Срочная'; $('priorityLine').style.display = 'block'
+  const d = new Date(task.dueAt)
+  $('reminder').textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+  })
 
-  const browser = await chromium.launch()
+  const ids = {
+    tag_line: 'tagLine',
+    title: 'title',
+    description: 'description',
+    fromLine: 'fromLine',
+    priorityLine: 'priorityLine',
+    reminder: 'reminder',
+    refreshBtn: 'refreshBtn',
+  }
+  const result = {}
+  for (const [key, id] of Object.entries(ids)) {
+    const el = document.getElementById(id)
+    if (!el) { result[key] = { missing: true }; continue }
+    const r = el.getBoundingClientRect()
+    result[key] = {
+      x0: Math.round(r.left), y0: Math.round(r.top),
+      x1: Math.round(r.right), y1: Math.round(r.bottom),
+      w: Math.round(r.width), h: Math.round(r.height),
+      text: el.textContent.trim().substring(0, 40),
+    }
+  }
+  return result
+}
+
+// Рендерит виджет в заданном размере, возвращает { boxes, shotPath }.
+async function measureWidget(browser, size, shotName) {
   const ctx = await browser.newContext({
-    viewport: { width: 530, height: 500 },
+    viewport: size,
     deviceScaleFactor: 2,
   })
   await ctx.route('https://fonts.googleapis.com/**', r => r.abort())
@@ -112,63 +157,36 @@ async function main() {
 
   const url = 'file://' + WIDGET_HTML + '?taskId=check-1'
   await page.goto(url, { waitUntil: 'load' })
-
-  const boxes = await page.evaluate(() => {
-    document.body.classList.add('has-design')
-    const task = window.__MOCK_TASK
-    const $ = id => document.getElementById(id)
-    // Стикер ёжика: в живом приложении его показывает renderTask при has-design.
-    // Валидатор кормит DOM напрямую — повторяем логику, чтобы скриншот был честным.
-    const st = $('shadowSticker')
-    if (st) st.style.display = document.body.classList.contains('has-design') ? 'block' : 'none'
-    $('tagLine').textContent = '#' + task.tag; $('tagLine').style.display = 'inline'
-    $('title').textContent = task.title
-    $('description').textContent = task.description; $('description').style.display = 'block'
-    $('fromLine').textContent = 'От: Полечки'; $('fromLine').style.display = 'block'
-    $('priorityLine').textContent = 'Приоритет: Срочная'; $('priorityLine').style.display = 'block'
-    const d = new Date(task.dueAt)
-    $('reminder').textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
-      day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-    })
-
-    const ids = {
-      tag_line: 'tagLine',
-      title: 'title',
-      description: 'description',
-      fromLine: 'fromLine',
-      priorityLine: 'priorityLine',
-      reminder: 'reminder',
-      refreshBtn: 'refreshBtn',
-    }
-    const result = {}
-    for (const [key, id] of Object.entries(ids)) {
-      const el = document.getElementById(id)
-      if (!el) { result[key] = { missing: true }; continue }
-      const r = el.getBoundingClientRect()
-      result[key] = {
-        x0: Math.round(r.left), y0: Math.round(r.top),
-        x1: Math.round(r.right), y1: Math.round(r.bottom),
-        w: Math.round(r.width), h: Math.round(r.height),
-        text: el.textContent.trim().substring(0, 40),
-      }
-    }
-    return result
-  })
+  const boxes = await page.evaluate(fillAndMeasure)
 
   fs.mkdirSync(OUT_DIR, { recursive: true })
-  const shotPath = path.join(OUT_DIR, 'widget-check.png')
+  const shotPath = path.join(OUT_DIR, shotName)
   await page.screenshot({ path: shotPath })
+  await ctx.close()
+  return { boxes, shotPath }
+}
+
+async function main() {
+  if (!fs.existsSync(WIDGET_HTML)) {
+    console.error(`✗ Не найден ${WIDGET_HTML}. Запускай из корня meow-desktop.`)
+    process.exit(2)
+  }
+
+  const browser = await chromium.launch()
+  const main530 = await measureWidget(browser, { width: 530, height: 500 }, 'widget-check.png')
+  const mini250 = await measureWidget(browser, { width: 250, height: 250 }, 'widget-check-250.png')
   await browser.close()
+  const boxes = main530.boxes
 
   console.log('')
   console.log('=== Проверка раскладки виджета ===')
-  console.log(`Скриншот: ${shotPath}`)
+  console.log(`Скриншоты: ${main530.shotPath} + ${mini250.shotPath}`)
   console.log('')
 
   let problems = 0
 
   // 1. Попадание в целевую зону
-  console.log('— Попадание блоков в целевые зоны:')
+  console.log('— Попадание блоков в целевые зоны (530×500):')
   for (const [key, zone] of Object.entries(TEXT_ZONES)) {
     const box = boxes[key]
     if (!box || box.missing) {
@@ -221,6 +239,54 @@ async function main() {
   }
   if (!anyOut) console.log('  ✓ все блоки в пределах виджета')
 
+  // 4. Центровка reminder (v2.5.2)
+  console.log('')
+  console.log('— Центровка reminder (v2.5.2):')
+  const rem = boxes.reminder
+  if (rem && !rem.missing) {
+    const cx = (rem.x0 + rem.x1) / 2
+    if (Math.abs(cx - 265) <= 8) {
+      console.log(`  ✓ центр reminder: ${cx.toFixed(1)} (цель 265) — "${rem.text}"`)
+    } else {
+      console.log(`  ✗ центр reminder: ${cx.toFixed(1)} (цель 265) — "${rem.text}"`)
+      problems++
+    }
+  } else {
+    console.log('  ✗ reminder не найден в DOM')
+    problems++
+  }
+
+  // 5. Мини-виджет 250×250 (дефолтное окно v2.5.2)
+  console.log('')
+  console.log('— Мини-виджет 250×250 (дефолт v2.5.2):')
+  const m = mini250.boxes
+  const r250 = m.reminder
+  if (r250 && !r250.missing) {
+    const cx = (r250.x0 + r250.x1) / 2
+    const oneLine = r250.h <= 30
+    const inBounds = r250.x0 >= 0 && r250.x1 <= 250 && r250.y0 >= 0 && r250.y1 <= 250
+    const centered = Math.abs(cx - 125) <= 10
+    if (oneLine && inBounds && centered) {
+      console.log(`  ✓ reminder одной строкой (h=${r250.h}), по центру (${cx.toFixed(1)}), в границах`)
+    } else {
+      if (!oneLine) { console.log(`  ✗ reminder в две строки (h=${r250.h}) — "${r250.text}"`); problems++ }
+      if (!inBounds) { console.log(`  ✗ reminder вне 250×250: ${r250.x0},${r250.y0} → ${r250.x1},${r250.y1}`); problems++ }
+      if (!centered) { console.log(`  ✗ центр reminder ${cx.toFixed(1)} (цель 125) — "${r250.text}"`); problems++ }
+    }
+  } else {
+    console.log('  ✗ reminder не найден в DOM (250×250)')
+    problems++
+  }
+  const f250 = m.fromLine
+  if (f250 && !f250.missing) {
+    if (f250.x0 >= 0 && f250.x1 <= 250 && f250.y1 <= 250) {
+      console.log(`  ✓ fromLine в границах (${f250.x0},${f250.y0} → ${f250.x1},${f250.y1})`)
+    } else {
+      console.log(`  ✗ fromLine вне 250×250: ${f250.x0},${f250.y0} → ${f250.x1},${f250.y1}`)
+      problems++
+    }
+  }
+
   console.log('')
   if (problems === 0) {
     console.log('✓ Все проверки прошли. Можно коммитить.')
@@ -229,7 +295,7 @@ async function main() {
     console.log(`✗ Найдено проблем: ${problems}. Чини CSS в widget/index.html.`)
     console.log(`  Спецификация: docs/widget-zones.md`)
     console.log(`  Гайд:         docs/widget-layout-guide.png`)
-    console.log(`  Скриншот:     ${shotPath}`)
+    console.log(`  Скриншоты:    ${main530.shotPath}, ${mini250.shotPath}`)
     process.exit(1)
   }
 }

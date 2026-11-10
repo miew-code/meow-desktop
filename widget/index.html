@@ -308,7 +308,8 @@
 .from-line {
   position: absolute;
   top: 91.60%;
-  left: 48.49%;
+  /* v2.5.2: сдвинут левее по просьбе владельца (было 48.49%) */
+  left: 44.00%;
   width: 20.57%;
   font-size: 0.875em;
   font-weight: 600;
@@ -330,14 +331,28 @@
 
 .reminder {
   position: absolute;
-  top: 77.60%;
-  left: 7.36%;
-  width: 65.28%;
+  /* v2.5.2: ровно по центру виджета — было left 7.36% / width 65.28%
+     (строка висела левее центра, «на паузе» — тоже). Ширина по контенту,
+     но не шире 84%, чтобы не наезжать на декор по краям. */
+  top: 75.60%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 84%;
   font-size: 1.25em;
   font-weight: 700;
   color: #C2185B;
   text-align: center;
+  line-height: 1.25;
   word-wrap: break-word;
+}
+
+/* v2.5.2: мини-виджеты (окно теперь 250×250 по умолчанию): чуть мельче,
+   чтобы длинная дата влезала одной строкой */
+@container widget (max-width: 330px) {
+  .reminder {
+    font-size: 1.05em;
+  }
 }
 
 .refresh-btn {
@@ -798,7 +813,7 @@
     // Напоминание
     const reminder = document.getElementById('reminder')
     if (task.remindPaused) {
-      reminder.textContent = '🔕 напоминания на паузе'
+      reminder.textContent = '😴 напоминания на паузе'
     } else if (task.dueAt) {
       const d = new Date(task.dueAt)
       reminder.textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {

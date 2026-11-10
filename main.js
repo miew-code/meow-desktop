@@ -540,12 +540,19 @@ function wrapperPid() {
 // 3) дожидается фактического освобождения файла — exclusive open (ReadWrite
 //    без шаринга) в ретрай-цикле: единственный надёжный критерий «можно
 //    подменять», ловит и антивирус, и обёртку, и индексатор; не дождались —
-//    выходим, НИЧЕГО не трогая (старая версия остаётся рабочей);
-// 4) копирует meow-update.exe в $Dst.new, сверяет размер с исходником;
+//    стартуем старую версию и выходим, НИЧЕГО не подменяя;
+// 4) копирует meow-update.exe в $Dst.new С РЕТРАЯМИ (10×2с: свежескачанный
+//    файл может недолго придерживать антивирус), сверяет размер с исходником;
 // 5) если meow.exe уже есть — [File]::Replace(.new → meow.exe, бэкап .old);
 //    если нет (миграция со старого meow-desktop-x.y.z.exe) — просто Move-Item;
 // 6) стартует meow.exe (LiteralPath → ShellExecute → cmd start); если новое
-//    не встало — поднимает старый файл, чтобы стол не остался пустым.
+//    не встало — поднимает старый файл, чтобы стол не остался пустым;
+// 7) v2.5.2: всё тело после мьютекса — в глобальном try/catch: непредвиденный
+//    throw (Replace/Move сорвались, антивирус держит файлы) раньше убивал
+//    скрипт молча («скачано, но не открывается и ничего не происходит») —
+//    теперь catch стартует лучший доступный exe и пишет FATAL в лог.
+//    Failure-старты — через Start-Any (первый живой из списка; раньше пара
+//    Start-Exe подряд могла поднять сразу два приложения).
 // Скрипт НАМЕРЕННО ASCII-only: PowerShell 5.1 читает файл без BOM как ANSI,
 // кириллические пути (userData содержит «мяу») передаём ПАРАМЕТРАМИ —
 // командная строка Windows всегда Unicode. Wichtig: в теле никакого
@@ -590,10 +597,19 @@ function writeExternalUpdater() {
     '  }',
     '  return $false',
     '}',
+    // v2.5.2: стартуем первый живой exe из списка (раньше пара Start-Exe
+    // подряд могла поднять сразу два приложения)
+    'function Start-Any([string[]]$paths) {',
+    '  foreach ($p in $paths) { if ($p -and (Start-Exe $p)) { return $true } }',
+    '  return $false',
+    '}',
     "$mtx = New-Object System.Threading.Mutex($false, 'Global\\meow-updater')",
     "if (-not $mtx.WaitOne(0)) { Log 'another updater is already running'; exit 1 }",
     "Log ('start main=' + $MainPid + ' wrap=' + $WrapPid)",
-    "if (-not (Test-Path -LiteralPath $Src)) { Log 'src missing'; exit 1 }",
+    "if (-not (Test-Path -LiteralPath $Src)) { Log 'src missing'; [void](Start-Any @($Old, $Dst)); exit 1 }",
+    // v2.5.2: глобальный try — любое исключение ниже уводит в catch со
+    // стартом лучшего доступного exe. Тело НЕ пере-индентировано (лишний дифф).
+    'try {',
     'foreach ($p in @($MainPid, $WrapPid)) {',
     '  if ($p -le 1) { continue }',
     '  for ($i = 0; $i -lt 900; $i++) { if (-not (Get-Process -Id $p -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 200 }',
@@ -606,19 +622,33 @@ function writeExternalUpdater() {
     '  }',
     '  if (-not $okf) {',
     "    Log ('never free ' + $f)",
-    '    [void](Start-Exe $Dst)',
-    '    [void](Start-Exe $Old)',
+    '    [void](Start-Any @($Old, $Dst))',
     '    exit 1',
     '  }',
     '}',
     "$new = $Dst + '.new'",
-    'Copy-Item -LiteralPath $Src -Destination $new -Force',
-    'if ((Get-Item -LiteralPath $new).Length -ne (Get-Item -LiteralPath $Src).Length) { Log ' + "'size mismatch'" + '; Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue; [void](Start-Exe $Old); [void](Start-Exe $Dst); exit 1 }',
+    // v2.5.2: копируем с ретраями — антивирус может недолго держать
+    // свежескачанный exe (главный виновник «скачано, но не открывается»)
+    '$copied = $false',
+    'for ($i = 0; $i -lt 10; $i++) {',
+    '  try {',
+    '    Copy-Item -LiteralPath $Src -Destination $new -Force',
+    '    if ((Get-Item -LiteralPath $new).Length -ne (Get-Item -LiteralPath $Src).Length) { throw ' + "'size mismatch'" + ' }',
+    '    $copied = $true',
+    '    break',
+    '  } catch {',
+    "    Log ('copy attempt ' + $i + ' failed: ' + $_.Exception.Message)",
+    '    Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue',
+    '    Start-Sleep -Seconds 2',
+    '  }',
+    '}',
+    "if (-not $copied) { Log 'copy never succeeded'; [void](Start-Any @($Old, $Dst)); exit 1 }",
     'if (Test-Path -LiteralPath $Dst) {',
     '  try {',
     "    [System.IO.File]::Replace($new, $Dst, $Dst + '.old')",
     "    Log 'swapped with backup'",
     '  } catch {',
+    "    Log ('replace failed: ' + $_.Exception.Message)",
     "    Move-Item -LiteralPath $Dst -Destination ($Dst + '.old') -Force -ErrorAction SilentlyContinue",
     '    Move-Item -LiteralPath $new -Destination $Dst -Force',
     "    Log 'moved (replace unavailable)'",
@@ -642,6 +672,12 @@ function writeExternalUpdater() {
     "$srcL = $Src.ToLower(); $dstL = $Dst.ToLower(); $oldL = if ($Old) { $Old.ToLower() } else { '' }",
     'if ($srcL -ne $dstL -and $srcL -ne $oldL) {',
     '  Remove-Item -LiteralPath $Src -Force -ErrorAction SilentlyContinue',
+    '}',
+    // v2.5.2: глобальный catch — непредвиденный throw не оставляет стол пустым
+    "} catch {",
+    "  Log ('FATAL: ' + $_.Exception.Message)",
+    '  [void](Start-Any @($Old, $Dst))',
+    '  exit 1',
     '}',
   ].join('\n')
   fs.writeFileSync(UPDATER_PS1(), script, 'utf8')
@@ -993,11 +1029,12 @@ function createWidget(taskId, initialTask) {
   const offset = (widgetWindows.size % 8) * 40
 
   const widget = new BrowserWindow({
-    width: saved.width || 530,
-    height: saved.height || 500,
-    // v2.2.10: можно УМЕНЬШАТЬ виджет (но не увеличивать).
-    minWidth: 200,
-    minHeight: 200,
+    // v2.5.2: по просьбе владельца виджеты по умолчанию открываются
+    // минимальным размером 250×250; растянуть можно до проектных 530×500
+    width: saved.width || 250,
+    height: saved.height || 250,
+    minWidth: 250,
+    minHeight: 250,
     maxWidth: 530,
     maxHeight: 500,
     x: saved.x ?? (120 + offset),
@@ -1032,7 +1069,7 @@ function createWidget(taskId, initialTask) {
     widget.restore()
   })
 
-  // v2.2.10: setResizable(true) — можно уменьшать (min 200×200, max 530×500).
+  // v2.2.10: setResizable(true) — размер можно менять (min 250×250, max 530×500).
   // setMaximizable/setMinimizable остались false — не нужно.
   widget.setMaximizable(false)
   widget.setMinimizable(false)
