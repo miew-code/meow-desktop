@@ -347,11 +347,18 @@ function createWindow() {
     mainWindow.webContents.executeJavaScript(`
       function addWidgetButtons() {
         document.querySelectorAll('[id^="task-"]').forEach(function(card) {
-          if (card.querySelector('.meow-widget-btn')) return;
+          var existing = card.querySelector('.meow-widget-btn');
+          var hasFlame = !!card.querySelector('span[title="срочно"]');
+          var rightPos = hasFlame ? '32px' : '8px';
+          if (existing) {
+            existing.style.right = rightPos;
+            return;
+          }
           var id = card.id.replace('task-', '');
           var btn = document.createElement('button');
           btn.className = 'meow-widget-btn';
           btn.title = 'Показать виджет на рабочем столе';
+          btn.style.right = rightPos;
           btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg>';
           btn.onclick = function(e) {
             e.stopPropagation();
@@ -360,11 +367,6 @@ function createWindow() {
           };
           card.style.position = card.style.position || 'relative';
           card.appendChild(btn);
-          // Если в карточке есть иконка Flame (срочно) — сдвигаем кнопку левее
-          var hasFlame = card.querySelector('svg.lucide-flame, svg[class*="pulse-urgent"]');
-          if (hasFlame) {
-            btn.style.right = '32px';
-          }
         });
       }
       addWidgetButtons();
