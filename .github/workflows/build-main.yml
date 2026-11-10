@@ -18,6 +18,8 @@ on:
       - 'main.js'
       - 'preload.js'
       - 'widget/**'
+      - 'updater/**'
+      - 'login/**'
       - 'cleanup/**'
       - 'cleanup.js'
       - 'build/**'
@@ -136,6 +138,41 @@ jobs:
           node -e "require('fs').writeFileSync('deploy/version.json', JSON.stringify({version:process.env.APP_VERSION, exe:'meow.exe', releasedAt:new Date().toISOString(), commit:process.env.GITHUB_SHA}, null, 2))"
         env:
           APP_VERSION: ${{ needs.build.outputs.app_version }}
+
+      # Страховка от «забыли поднять версию» (инцидент 2026-11-10: пять фиксов
+      # уехали с одной и той же версией 2.4.9 — автообновление их не увидело).
+      # Клиент сравнивает версии: если собираемая версия не новее той, что уже
+      # на сервере, пользователи её НЕ получат. Ругаемся в TG, но выкладываем:
+      # ручная скачка с desk.miew.ru/download/ должна получать свежие фиксы.
+      - name: Предупредить, если версия не поднялась
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC: ${{ secrets.TG_ERRORS_TOPIC }}
+          APP_VERSION: ${{ needs.build.outputs.app_version }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: TG,CHAT,TOPIC,APP_VERSION
+          script: |
+            CUR=$(python3 -c "import json;print(json.load(open('/var/www/meow-download/version.json')).get('version',''))" 2>/dev/null || echo '')
+            if [ -n "$CUR" ] && [ -n "$APP_VERSION" ]; then
+              NEWER=$(python3 -c "
+            def key(v):
+                try: return tuple(int(x) for x in v.split('.'))
+                except: return (0,)
+            print('yes' if key('$APP_VERSION') > key('$CUR') else 'no')
+            " 2>/dev/null || echo '')
+              if [ "$NEWER" != "yes" ]; then
+                if [ -n "$TOPIC" ]; then T="-d message_thread_id=$TOPIC"; else T=""; fi
+                curl -s -X POST "https://api.telegram.org/bot${TG}/sendMessage" \
+                  -d chat_id="${CHAT}" $T \
+                  --data-urlencode text="⚠️ мяу: версия НЕ поднялась (на сервере v${CUR}, эта сборка v${APP_VERSION}) — автообновление её НЕ увидит! Подними version в package.json (см. AGENTS.md)." > /dev/null || true
+              fi
+            fi
 
       - name: Выложить exe на desk.miew.ru/download
         uses: appleboy/scp-action@v1.0.0

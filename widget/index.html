@@ -257,14 +257,19 @@
   }
 
   /* Координаты в ПРОЦЕНТАХ от 530×500 — масштабируются при ресайзе виджета.
-     v2.4.2: конвертировано из widget-layout (1).css (px) через
-     scripts/convert-css-v2.py. Убраны: header-label, to-line, category-line. */
+     v2.4.2: убраны header-label, to-line, category-line; CSS из редактора
+     вставлен как есть — блоки разъехались с docs/widget-zones.md (текст сел
+     на декор, кнопка ↻ уехала на левый край) и валидатор молча падал на
+     убранных id.
+     v2.5.0: позиции возвращены к зонам из docs/widget-zones.md (только
+     оставшиеся блоки): топ-лефт каждого блока = топ-лефт его зоны,
+     ширина = ширина зоны. */
 
 .tag-line {
   position: absolute;
-  top: 61.20%;
-  left: 14.34%;
-  width: 55.85%;
+  top: 31.40%;
+  left: 21.32%;
+  width: 33.02%;
   font-size: 0.75em;
   font-weight: 800;
   color: #8B5E83;
@@ -273,9 +278,9 @@
 
 .main-task {
   position: absolute;
-  top: 17.00%;
-  left: 22.64%;
-  width: 50.75%;
+  top: 19.60%;
+  left: 24.72%;
+  width: 46.42%;
   font-family: 'Comfortaa', sans-serif;
   font-size: 1em;
   font-weight: 800;
@@ -291,9 +296,9 @@
 
 .subtask {
   position: absolute;
-  top: 44.20%;
-  left: 13.40%;
-  width: 71.89%;
+  top: 34.60%;
+  left: 14.34%;
+  width: 57.36%;
   font-size: 0.69em;
   font-weight: 600;
   color: #8B5E83;
@@ -303,9 +308,9 @@
 
 .from-line {
   position: absolute;
-  top: 91.60%;
-  left: 48.49%;
-  width: 20.57%;
+  top: 51.00%;
+  left: 64.91%;
+  width: 18.49%;
   font-size: 0.875em;
   font-weight: 600;
   color: #4A2C4D;
@@ -315,9 +320,9 @@
 
 .priority-line {
   position: absolute;
-  top: 66.20%;
-  left: 13.58%;
-  width: 39.25%;
+  top: 72.20%;
+  left: 32.45%;
+  width: 33.96%;
   font-size: 0.94em;
   font-weight: 600;
   color: #4A2C4D;
@@ -326,9 +331,11 @@
 
 .reminder {
   position: absolute;
-  top: 77.60%;
-  left: 7.36%;
-  width: 65.28%;
+  top: 76.00%;
+  left: 22.64%;
+  /* ширина до васи-ленты справа (x=371), а не до края зоны (x=391):
+     блок не должен заезжать на ленту даже углом */
+  width: 47.36%;
   font-size: 1.25em;
   font-weight: 700;
   color: #C2185B;
@@ -338,8 +345,8 @@
 
 .refresh-btn {
   position: absolute;
-  top: 33.60%;
-  left: 14.15%;
+  top: 84.40%;
+  left: 47.36%;
   width: 5.09%;
   height: 5.20%;
   font-size: 1.625em;

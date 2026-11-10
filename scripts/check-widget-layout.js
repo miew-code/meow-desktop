@@ -28,14 +28,13 @@ const WIDGET_HTML = path.join(REPO_ROOT, 'widget', 'index.html')
 const OUT_DIR = path.join(REPO_ROOT, 'download')
 
 // Целевые зоны в пикселях виджета 530×500 (из docs/widget-zones.md).
+// v2.4.1–v2.4.2 из виджета убраны блоки «Новая задачка» (headerLabel),
+// «Кому» (toLine) и «Категория» (categoryLine) — из зон они тоже убраны.
 const TEXT_ZONES = {
-  header_label: { x0: 210, y0: 72,  x1: 347, y1: 93,  minOverlap: 60 },
   tag_line:     { x0: 109, y0: 157, x1: 284, y1: 173, minOverlap: 60 },
   title:        { x0: 131, y0: 98,  x1: 377, y1: 146, minOverlap: 60 },
   description:  { x0: 76,  y0: 173, x1: 380, y1: 236, minOverlap: 40 },
-  categoryLine: { x0: 79,  y0: 243, x1: 205, y1: 258, minOverlap: 60 },
   fromLine:     { x0: 344, y0: 255, x1: 442, y1: 270, minOverlap: 60 },
-  toLine:       { x0: 333, y0: 279, x1: 440, y1: 295, minOverlap: 60 },
   priorityLine: { x0: 172, y0: 361, x1: 352, y1: 379, minOverlap: 60 },
   reminder:     { x0: 120, y0: 380, x1: 391, y1: 406, minOverlap: 60 },
   refreshBtn:   { x0: 251, y0: 422, x1: 278, y1: 448, minOverlap: 80 },
@@ -108,9 +107,7 @@ async function main() {
     $('tagLine').textContent = '#' + task.tag; $('tagLine').style.display = 'inline'
     $('title').textContent = task.title
     $('description').textContent = task.description; $('description').style.display = 'block'
-    $('toLine').textContent = 'Кому: Кошечке'; $('toLine').style.display = 'block'
     $('fromLine').textContent = 'От: Полечки'; $('fromLine').style.display = 'block'
-    $('categoryLine').textContent = 'Категория: Бытовое'; $('categoryLine').style.display = 'block'
     $('priorityLine').textContent = 'Приоритет: Срочная'; $('priorityLine').style.display = 'block'
     const d = new Date(task.dueAt)
     $('reminder').textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
@@ -118,13 +115,10 @@ async function main() {
     })
 
     const ids = {
-      header_label: 'headerLabel',
       tag_line: 'tagLine',
       title: 'title',
       description: 'description',
-      categoryLine: 'categoryLine',
       fromLine: 'fromLine',
-      toLine: 'toLine',
       priorityLine: 'priorityLine',
       reminder: 'reminder',
       refreshBtn: 'refreshBtn',

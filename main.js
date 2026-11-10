@@ -310,59 +310,13 @@ function createWindow() {
       }
     `).catch(() => {})
 
-    // v2.4.4: инжектим кнопку "показать виджет" в каждую карточку задачи.
-    // Кнопка в стиле борды — маленькая иконка-записка, появляется при наведении.
-    mainWindow.webContents.insertCSS(`
-      .meow-widget-btn {
-        position: absolute;
-        top: 8px;
-        left: 8px;
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        border: none;
-        background: transparent;
-        color: #8B5E83;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 100;
-        transition: all 0.15s;
-        opacity: 0.35;
-      }
-      .meow-widget-btn:hover {
-        background: rgba(255, 179, 217, 0.3);
-        color: #C2185B;
-        opacity: 1;
-      }
-      .meow-widget-btn svg {
-        width: 14px;
-        height: 14px;
-      }
-    `)
-    mainWindow.webContents.executeJavaScript(`
-      function addWidgetButtons() {
-        document.querySelectorAll('[id^="task-"]').forEach(function(card) {
-          if (card.querySelector('.meow-widget-btn')) return;
-          var id = card.id.replace('task-', '');
-          var btn = document.createElement('button');
-          btn.className = 'meow-widget-btn';
-          btn.title = 'Показать виджет на рабочем столе';
-          btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg>';
-          btn.onclick = function(e) {
-            e.stopPropagation();
-            e.preventDefault();
-            if (window.win && window.win.showWidget) window.win.showWidget(id);
-          };
-          card.style.position = card.style.position || 'relative';
-          card.appendChild(btn);
-        });
-      }
-      addWidgetButtons();
-      var observer = new MutationObserver(function() { addWidgetButtons(); });
-      observer.observe(document.body, { childList: true, subtree: true });
-    `).catch(() => {})
+    // v2.5.0: кнопку «показать виджет» больше НЕ инжектим в карточки борды.
+    // Пять коммитов прошлых правок таскали absolute-иконку по углам — она
+    // наезжала на стикер, заголовок и Flame, а MutationObserver на весь body
+    // дёргался на каждый ререндер. Кнопка теперь нативная: рендерится в
+    // meow-app (task-card.tsx) в потоке нижнего ряда карточки и видна только
+    // внутри десктопа (window.win от preload). Отсюда остаётся только
+    // IPC-канал 'board:show-widget' + preload showWidget().
 
     // B14: в dev-режиме открываем DevTools
     if (IS_DEV) {
@@ -1342,10 +1296,11 @@ ipcMain.on('close-widget', (event) => {
   }
 })
 
-// Кнопка обновления в углу виджета — триггерит свежий опрос API,
-// после которого pollWidgets сам пушит task:update во все виджеты.
-// v2.4.4: открыть виджет для конкретной задачи с борды (кнопка 📌 на карточке).
-// Не зависит от фильтра shouldAutoOpen — открывает любую задачу.
+// Открыть виджет для конкретной задачи с борды — нативная кнопка StickyNote
+// на карточке (рендерится в meow-app, task-card.tsx; до v2.5.0 инжектировалась
+// из main и наезжала на другие иконки карточки).
+// Не зависит от фильтра shouldAutoOpen — открывает любую задачу из кэша
+// pollWidgets (household, todo/in_progress, исполнитель «я» или «Общая»).
 ipcMain.on('board:show-widget', (event, taskId) => {
   if (!taskId) return
   // Ищем задачу в кэше
@@ -1376,6 +1331,8 @@ ipcMain.on('board:show-widget', (event, taskId) => {
   }
 })
 
+// Кнопка обновления в углу виджета — триггерит свежий опрос API,
+// после которого pollWidgets сам пушит task:update во все виджеты.
 ipcMain.on('widget:refresh', () => {
   pollWidgets()
 })
