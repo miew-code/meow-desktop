@@ -329,15 +329,12 @@ function createWindow() {
         justify-content: center;
         z-index: 100;
         transition: all 0.15s;
-        opacity: 0;
+        opacity: 0.35;
       }
       .meow-widget-btn:hover {
         background: rgba(255, 179, 217, 0.3);
         color: #C2185B;
-        opacity: 1 !important;
-      }
-      [id^="task-"]:hover .meow-widget-btn {
-        opacity: 0.5;
+        opacity: 1;
       }
       .meow-widget-btn svg {
         width: 14px;
