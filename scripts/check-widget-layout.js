@@ -8,6 +8,8 @@
 //  4) (v2.5.2) reminder отцентрован: центр строки ≈ 265 (50% ширины 530);
 //  5) (v2.5.2) мини-виджет 250×250 (дефолтное окно): reminder одной строкой,
 //     по центру и в границах; fromLine в границах.
+//  6) (v2.5.3) fromLine («От: …») одной строкой на ОБЕИХ размерах:
+//     раньше на 250×250 автор («Кошечки»/«Полечки») уезжал на вторую строку.
 // Сохраняет скриншоты обоих размеров для VLM-проверки.
 //
 // Запуск из корня meow-desktop:
@@ -41,11 +43,14 @@ const OUT_DIR = path.join(REPO_ROOT, 'download')
 // зона перемерена (110,372 → 420,408); fromLine сдвинут левее (left 44%) —
 // зона 228,452 → 347,479. Убранные блоки (headerLabel, toLine, categoryLine)
 // в зонах отсутствуют.
+// v2.5.3: fromLine расширен влево (left 38.57%, width 26%, правый край
+// прежний 64.57% — текст не сдвинулся, но больше не переносится) —
+// зона перемерена: 199,452 → 347,479.
 const TEXT_ZONES = {
   tag_line:     { x0: 68,  y0: 300, x1: 380, y1: 326, minOverlap: 60 },
   title:        { x0: 112, y0: 79,  x1: 400, y1: 170, minOverlap: 60 },
   description:  { x0: 63,  y0: 215, x1: 460, y1: 253, minOverlap: 40 },
-  fromLine:     { x0: 228, y0: 452, x1: 347, y1: 479, minOverlap: 60 },
+  fromLine:     { x0: 199, y0: 452, x1: 347, y1: 479, minOverlap: 60 },
   priorityLine: { x0: 64,  y0: 325, x1: 288, y1: 354, minOverlap: 60 },
   reminder:     { x0: 110, y0: 372, x1: 420, y1: 408, minOverlap: 60 },
   refreshBtn:   { x0: 67,  y0: 162, x1: 110, y1: 200, minOverlap: 80 },
@@ -279,12 +284,18 @@ async function main() {
   }
   const f250 = m.fromLine
   if (f250 && !f250.missing) {
-    if (f250.x0 >= 0 && f250.x1 <= 250 && f250.y1 <= 250) {
-      console.log(`  ✓ fromLine в границах (${f250.x0},${f250.y0} → ${f250.x1},${f250.y1})`)
+    const oneLine250 = f250.h <= 15 // одна строка ≈10px, две ≈20px
+    if (f250.x0 >= 0 && f250.x1 <= 250 && f250.y1 <= 250 && oneLine250) {
+      console.log(`  ✓ fromLine одной строкой (h=${f250.h}), в границах (${f250.x0},${f250.y0} → ${f250.x1},${f250.y1})`)
     } else {
-      console.log(`  ✗ fromLine вне 250×250: ${f250.x0},${f250.y0} → ${f250.x1},${f250.y1}`)
-      problems++
+      if (!oneLine250) { console.log(`  ✗ fromLine в две строки (h=${f250.h}) — "${f250.text}"`); problems++ }
+      if (f250.x0 < 0 || f250.x1 > 250 || f250.y1 > 250) {
+        console.log(`  ✗ fromLine вне 250×250: ${f250.x0},${f250.y0} → ${f250.x1},${f250.y1}`); problems++
+      }
     }
+  } else {
+    console.log('  ✗ fromLine не найден в DOM (250×250)')
+    problems++
   }
 
   console.log('')
