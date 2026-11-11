@@ -259,6 +259,9 @@
   /* Координаты в ПРОЦЕНТАХ от 530×500 — масштабируются при ресайзе виджета.
      v2.4.2: раскладка из виджет-редактора (widget-layout (1).css), владелец
      утвердил её как эталон (v2.5.1). Убраны: header-label, to-line, category-line.
+     v2.5.4: убран и priority-line — слово «Приоритет» больше не показываем:
+     обычная → блока нет вообще, срочная → «Срочная 🔥» на месте строки
+     «напомню: …» (в .reminder, см. renderTask).
      v2.5.0 ВРЕМЕННО возвращал блоки к старой спеке зон (писалась до редактора
      v4 и до скина «пустая подложка») — это ломало дизайн, откачено в v2.5.1.
      Зоны в docs/widget-zones.md и валидатор scripts/check-widget-layout.js
@@ -321,17 +324,6 @@
   color: #4A2C4D;
   text-align: right;
   white-space: nowrap;
-}
-
-.priority-line {
-  position: absolute;
-  top: 66.20%;
-  left: 13.58%;
-  width: 39.25%;
-  font-size: 0.94em;
-  font-weight: 600;
-  color: #4A2C4D;
-  word-wrap: break-word;
 }
 
 .reminder {
@@ -568,13 +560,14 @@
          Состояние меняет иконку: 📌 (закреплён) / пусто (не закреплён). -->
     <button class="pin-btn" id="pinBtn" title="Закрепить поверх окон" aria-label="Закрепить"></button>
 
-    <!-- Текстовые блоки. v2.4.2: убраны header-label, to-line, category-line. -->
+    <!-- Текстовые блоки. v2.4.2: убраны header-label, to-line, category-line.
+         v2.5.4: убран priority-line — обычная задача не показывает приоритет
+         вообще, срочная показывает «Срочная 🔥» строкой reminder. -->
     <div class="content">
       <span class="tag-line" id="tagLine" style="display:none"></span>
       <div class="main-task" id="title"></div>
       <div class="subtask" id="description" style="display:none"></div>
       <div class="from-line" id="fromLine" style="display:none"></div>
-      <div class="priority-line" id="priorityLine" style="display:none"></div>
       <div class="reminder" id="reminder"></div>
       <button class="refresh-btn" id="refreshBtn" title="Обновить">↻</button>
     </div>
@@ -624,11 +617,8 @@
     household: 'Бытовое',
     wishlist: 'Вишлист',
   }
-  // Приоритеты — task.priority
-  const PRIORITY_LABELS = {
-    normal: 'Обычная',
-    urgent: 'Срочная',
-  }
+  // v2.5.4: PRIORITY_LABELS убран — слово «Приоритет» больше не показываем
+  // (условие владельца: обычная → блока нет, срочная → «Срочная 🔥»).
 
   // Запрашиваем свой таск из кэша main при старте, и слушаем обновления
   function handleTask(task) {
@@ -805,19 +795,14 @@
       fromLine.style.display = 'none'
     }
 
-    // Приоритет:
-    const priorityLine = document.getElementById('priorityLine')
-    const pr = PRIORITY_LABELS[task.priority]
-    if (pr) {
-      priorityLine.textContent = 'Приоритет: ' + pr
-      priorityLine.style.display = 'block'
-    } else {
-      priorityLine.style.display = 'none'
-    }
-
-    // Напоминание
+    // v2.5.4: отдельного блока приоритета больше НЕТ (условие владельца):
+    //   обычная задача — ничего не показываем;
+    //   срочная — «Срочная 🔥» на месте строки «напомню: …».
+    // Срочная важнее даты: для срочных строка reminder всегда «Срочная 🔥».
     const reminder = document.getElementById('reminder')
-    if (task.remindPaused) {
+    if (task.priority === 'urgent') {
+      reminder.textContent = 'Срочная 🔥'
+    } else if (task.remindPaused) {
       reminder.textContent = '😴 напоминания на паузе'
     } else if (task.dueAt) {
       const d = new Date(task.dueAt)

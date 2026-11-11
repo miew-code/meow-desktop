@@ -10,6 +10,8 @@
 //     по центру и в границах; fromLine в границах.
 //  6) (v2.5.3) fromLine («От: …») одной строкой на ОБЕИХ размерах:
 //     раньше на 250×250 автор («Кошечки»/«Полечки») уезжал на вторую строку.
+//  7) (v2.5.4) блока приоритета НЕТ в DOM; срочная → reminder = «Срочная 🔥»;
+//     обычная → «⏰ напомню: …» одной строкой. Сценарии: urgent и normal.
 // Сохраняет скриншоты обоих размеров для VLM-проверки.
 //
 // Запуск из корня meow-desktop:
@@ -51,7 +53,6 @@ const TEXT_ZONES = {
   title:        { x0: 112, y0: 79,  x1: 400, y1: 170, minOverlap: 60 },
   description:  { x0: 63,  y0: 215, x1: 460, y1: 253, minOverlap: 40 },
   fromLine:     { x0: 199, y0: 452, x1: 347, y1: 479, minOverlap: 60 },
-  priorityLine: { x0: 64,  y0: 325, x1: 288, y1: 354, minOverlap: 60 },
   reminder:     { x0: 110, y0: 372, x1: 420, y1: 408, minOverlap: 60 },
   refreshBtn:   { x0: 67,  y0: 162, x1: 110, y1: 200, minOverlap: 80 },
 }
@@ -96,8 +97,9 @@ function overlapPct(a, b) {
   return aArea <= 0 ? 0 : (inter / aArea) * 100
 }
 
-// Заполняет DOM тестовым таском (как это делает renderTask в живом приложении)
-// и возвращает bbox'ы всех блоков. Выполняется В СТРАНИЦЕ.
+// Заполняет DOM тестовым таском — логика 1:1 как renderTask из index.html
+// (v2.5.4: включая «срочная → Срочная 🔥, обычная → ⏰ напомню: …») — и
+// возвращает bbox'ы всех блоков. Выполняется В СТРАНИЦЕ.
 const fillAndMeasure = () => {
   document.body.classList.add('has-design')
   const task = window.__MOCK_TASK
@@ -110,22 +112,31 @@ const fillAndMeasure = () => {
   $('title').textContent = task.title
   $('description').textContent = task.description; $('description').style.display = 'block'
   $('fromLine').textContent = 'От: Полечки'; $('fromLine').style.display = 'block'
-  $('priorityLine').textContent = 'Приоритет: Срочная'; $('priorityLine').style.display = 'block'
-  const d = new Date(task.dueAt)
-  $('reminder').textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
-    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-  })
+  // v2.5.4: как в renderTask — приоритетного блока нет, срочная занимает строку reminder
+  let rem
+  if (task.priority === 'urgent') {
+    rem = 'Срочная 🔥'
+  } else if (task.remindPaused) {
+    rem = '😴 напоминания на паузе'
+  } else if (task.dueAt) {
+    const d = new Date(task.dueAt)
+    rem = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+    })
+  } else {
+    rem = 'Напомню через 5 минут!'
+  }
+  $('reminder').textContent = rem
 
   const ids = {
     tag_line: 'tagLine',
     title: 'title',
     description: 'description',
     fromLine: 'fromLine',
-    priorityLine: 'priorityLine',
     reminder: 'reminder',
     refreshBtn: 'refreshBtn',
   }
-  const result = {}
+  const result = { priorityGone: !document.getElementById('priorityLine') }
   for (const [key, id] of Object.entries(ids)) {
     const el = document.getElementById(id)
     if (!el) { result[key] = { missing: true }; continue }
@@ -140,7 +151,9 @@ const fillAndMeasure = () => {
   return result
 }
 
-// Рендерит виджет в заданном размере, возвращает { boxes, shotPath }.
+// Рендерит виджет в заданном размере в ДВУХ сценариях (urgent и normal),
+// возвращает { boxes, boxesNormal, shotPath }. Скриншот — сценарий urgent
+// (канонический вид v2.5.4: «Срочная 🔥», блока приоритета нет).
 async function measureWidget(browser, size, shotName) {
   const ctx = await browser.newContext({
     viewport: size,
@@ -167,8 +180,13 @@ async function measureWidget(browser, size, shotName) {
   fs.mkdirSync(OUT_DIR, { recursive: true })
   const shotPath = path.join(OUT_DIR, shotName)
   await page.screenshot({ path: shotPath })
+
+  // v2.5.4: второй сценарий — обычная задача, строка reminder = «⏰ напомню: …»
+  await page.evaluate(() => { window.__MOCK_TASK.priority = 'normal' })
+  const boxesNormal = await page.evaluate(fillAndMeasure)
+
   await ctx.close()
-  return { boxes, shotPath }
+  return { boxes, boxesNormal, shotPath }
 }
 
 async function main() {
@@ -217,7 +235,7 @@ async function main() {
   let anyForbidden = false
   for (const [fkey, zone] of Object.entries(FORBIDDEN)) {
     for (const [bkey, box] of Object.entries(boxes)) {
-      if (!box || box.missing) continue
+      if (!box || typeof box !== 'object' || box.missing) continue
       if ((ALLOWED_ON[bkey] || []).includes(fkey)) continue
       const actual = { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 }
       const ov = overlapPct(actual, zone)
@@ -235,7 +253,7 @@ async function main() {
   console.log('— Выход за границы виджета 530×500:')
   let anyOut = false
   for (const [key, box] of Object.entries(boxes)) {
-    if (!box || box.missing) continue
+    if (!box || typeof box !== 'object' || box.missing) continue
     if (box.x0 < 0 || box.y0 < 0 || box.x1 > 530 || box.y1 > 500) {
       console.log(`  ✗ ${key}: ${box.x0},${box.y0} → ${box.x1},${box.y1} (вне 530×500)`)
       anyOut = true
@@ -296,6 +314,46 @@ async function main() {
   } else {
     console.log('  ✗ fromLine не найден в DOM (250×250)')
     problems++
+  }
+
+  // 6. Приоритет по условию владельца (v2.5.4): слова «Приоритет» нет,
+  //    обычная → блока нет, срочная → «Срочная 🔥» строкой reminder
+  console.log('')
+  console.log('— Приоритет v2.5.4 (обычная — блока нет, срочная — «Срочная 🔥»):')
+  const okUrgent = boxes.reminder && boxes.reminder.text === 'Срочная 🔥'
+  const okUrgent250 = m.reminder && m.reminder.text === 'Срочная 🔥'
+  if (main530.boxes.priorityGone && mini250.boxes.priorityGone) {
+    console.log('  ✓ блока приоритета нет в DOM (530 и 250)')
+  } else {
+    console.log('  ✗ priorityLine всё ещё существует в DOM')
+    problems++
+  }
+  if (okUrgent && okUrgent250) {
+    console.log('  ✓ срочная: reminder = «Срочная 🔥» на обоих размерах')
+  } else {
+    console.log(`  ✗ срочная: reminder = "${boxes.reminder?.text}" / "${m.reminder?.text}" (ожидалось «Срочная 🔥»)`)
+    problems++
+  }
+  // обычная: строка reminder возвращается к «⏰ напомню: …» и остаётся
+  // одной строкой, по центру, в границах на обоих размерах
+  const n530 = main530.boxesNormal.reminder
+  const n250 = mini250.boxesNormal.reminder
+  const isDateLine = r => r && !r.missing && r.text.startsWith('⏰ напомню: ')
+  const fitsOneLine = (r, W, cxTarget) => {
+    if (!isDateLine(r)) return { ok: false, why: 'текст = ' + (r ? r.text : 'нет') }
+    const cx = (r.x0 + r.x1) / 2
+    if (r.h > 30) return { ok: false, why: `две строки (h=${r.h})` }
+    if (r.x0 < 0 || r.x1 > W) return { ok: false, why: 'вне границ' }
+    if (Math.abs(cx - cxTarget) > 10) return { ok: false, why: `центр ${cx.toFixed(1)}` }
+    return { ok: true }
+  }
+  const c530 = fitsOneLine(n530, 530, 265)
+  const c250 = fitsOneLine(n250, 250, 125)
+  if (c530.ok && c250.ok) {
+    console.log('  ✓ обычная: «⏰ напомню: …» одной строкой, по центру (530 и 250)')
+  } else {
+    if (!c530.ok) { console.log(`  ✗ обычная (530): ${c530.why}`); problems++ }
+    if (!c250.ok) { console.log(`  ✗ обычная (250): ${c250.why}`); problems++ }
   }
 
   console.log('')

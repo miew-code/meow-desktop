@@ -226,16 +226,14 @@
       $('title').textContent = task.title || ''
       $('description').textContent = task.description || ''
       $('description').style.display = task.description ? 'block' : 'none'
-      $('toLine').textContent = task.assignedTo ? 'Кому: ' + ({kitty:'Кошечке',polechka:'Полечке',both:'Общей'})[task.assignedTo] : ''
-      $('toLine').style.display = task.assignedTo ? 'block' : 'none'
       $('fromLine').textContent = task.createdBy ? 'От: ' + ({kitty:'Кошечки',polechka:'Полечки',both:''})[task.createdBy] : ''
       $('fromLine').style.display = task.createdBy ? 'block' : 'none'
-      $('categoryLine').textContent = task.category ? 'Категория: ' + ({household:'Бытовое',wishlist:'Вишлист'})[task.category] : ''
-      $('categoryLine').style.display = task.category ? 'block' : 'none'
-      $('priorityLine').textContent = task.priority ? 'Приоритет: ' + ({normal:'Обычная',urgent:'Срочная'})[task.priority] : ''
-      $('priorityLine').style.display = task.priority ? 'block' : 'none'
+      // v2.5.4: блока приоритета нет; срочная → «Срочная 🔥» вместо «напомню: …»
+      // (раньше setTaskInFrame дёргал toLine/categoryLine/priorityLine,
+      // которых с v2.4.2 нет в DOM — TypeError, переключение тасков молчало)
       let rem = 'Напомню через 5 минут!'
-      if (task.remindPaused) rem = '😴 напоминания на паузе'
+      if (task.priority === 'urgent') rem = 'Срочная 🔥'
+      else if (task.remindPaused) rem = '😴 напоминания на паузе'
       else if (task.dueAt) {
         const dt = new Date(task.dueAt)
         rem = '⏰ напомню: ' + dt.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
