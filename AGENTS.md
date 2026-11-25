@@ -275,7 +275,7 @@ height 145, margin-top 20, margin-right 35 → bbox x=328..445, y=95..240.
 | `.from-line` | normal flow, `text-align: right` | **Comfortaa** 14px 600 | «От: » + `USER_NAMES_FROM[task.createdBy]` |
 | `.category-line` | normal flow (ниже exclusion) | **Comfortaa** 11px 400 | «Категория: » + `CATEGORY_LABELS[task.category]` |
 | `.priority-line` | normal flow (ниже exclusion) | **Comfortaa** 15px 600 | «Приоритет: » + `PRIORITY_LABELS[task.priority]` |
-| `.reminder` | `position: absolute; bottom: 80px; left: 70px; right: 50px` | **Comfortaa** 20px 700, ярко-розовый | `remindPaused`→«🔕 …»; `dueAt`→«⏰ напомню: <дата>»; иначе «Напомню через 5 минут!» |
+| `.reminder` | `position: absolute; bottom: 80px; left: 70px; right: 50px` | **Comfortaa** 20px 700, ярко-розовый | v2.5.5: urgent→«Срочная 🔥»; paused→😴; `remindEvery5Min`→«🔔 каждые 5 мин»; `dueAt`→«⏰ напомню» (МСК); recurrence→🔁; иначе пусто (дефолтного nag больше нет) |
 | `.refresh-btn` | `position: absolute; bottom: 110px; right: 55px` (внутри листа, между приоритетом и напоминанием) | **Comfortaa** 26px, ↻ | кнопка обновления — при клике шлёт IPC `widget:refresh`, main зовёт `pollWidgets()`, крутится пока не придёт `task:update` |
 
 Шрифты (с v1.8.0): **Comfortaa** (geometric rounded, Cyrillic ✓) для тела +

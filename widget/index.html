@@ -690,7 +690,22 @@
         title: 'Разобрать шкаф', description: '',
         tag: 'дом', assignedTo: 'both', createdBy: 'kitty',
         category: 'household', priority: 'normal',
-        dueAt: null, remindPaused: false,
+        dueAt: null, remindPaused: false, remindEvery5Min: false,
+      },
+      nag: {
+        id: 'dev', status: 'todo',
+        title: 'Позвонить маме', description: '',
+        tag: 'семья', assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: false, remindEvery5Min: true,
+      },
+      daily: {
+        id: 'dev', status: 'todo',
+        title: 'таблетки', description: 'золофт 12 00',
+        tag: '', assignedTo: 'kitty', createdBy: 'polechka',
+        category: 'household', priority: 'normal',
+        dueAt: null, remindPaused: false, remindEvery5Min: false,
+        recurrence: 'daily',
       },
     }
     const devKey = new URLSearchParams(location.search).get('task') || 'default'
@@ -795,23 +810,45 @@
       fromLine.style.display = 'none'
     }
 
-    // v2.5.4: отдельного блока приоритета больше НЕТ (условие владельца):
-    //   обычная задача — ничего не показываем;
-    //   срочная — «Срочная 🔥» на месте строки «напомню: …».
-    // Срочная важнее даты: для срочных строка reminder всегда «Срочная 🔥».
+    // v2.5.5: синхрон с meow-app — нет дефолтного «каждые 5 мин» без флага.
+    // Срочная / remindEvery5Min / dueAt (МСК) / recurrence / пауза / пусто.
     const reminder = document.getElementById('reminder')
-    if (task.priority === 'urgent') {
-      reminder.textContent = 'Срочная 🔥'
-    } else if (task.remindPaused) {
-      reminder.textContent = '😴 напоминания на паузе'
-    } else if (task.dueAt) {
-      const d = new Date(task.dueAt)
-      reminder.textContent = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
-        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-      })
-    } else {
-      reminder.textContent = 'Напомню через 5 минут!'
+    reminder.textContent = reminderLabel(task)
+  }
+
+  /** Дата/время по Москве (канон meow-app), не TZ машины. */
+  function formatDueMoscow(iso) {
+    return new Date(iso).toLocaleString('ru-RU', {
+      timeZone: 'Europe/Moscow',
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
+  /**
+   * Текст строки reminder — зеркало правил meow-app (reminder-rules).
+   * Без dueAt / recurrence / nag → пусто (раньше ошибочно «через 5 минут»).
+   */
+  function reminderLabel(task) {
+    // Срочная всегда занимает строку (правило v2.5.4), даже если dueAt = отложить
+    if (task.priority === 'urgent') return 'Срочная 🔥'
+    if (task.remindPaused) return '😴 напоминания на паузе'
+    if (task.remindEvery5Min) {
+      if (task.dueAt && new Date(task.dueAt).getTime() > Date.now()) {
+        return '🔔 5 мин с ' + formatDueMoscow(task.dueAt)
+      }
+      return '🔔 каждые 5 мин'
     }
+    if (task.dueAt) {
+      return '⏰ напомню: ' + formatDueMoscow(task.dueAt)
+    }
+    if (task.recurrence === 'daily') return '🔁 каждый день'
+    if (task.recurrence === 'weekly') return '🔁 по дням'
+    if (task.recurrence === 'monthly') return '🔁 каждый месяц'
+    if (task.recurrence === 'yearly') return '🔁 каждый год'
+    return ''
   }
 
   // ПКМ — контекстное меню
