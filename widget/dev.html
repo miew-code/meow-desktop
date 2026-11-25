@@ -228,16 +228,21 @@
       $('description').style.display = task.description ? 'block' : 'none'
       $('fromLine').textContent = task.createdBy ? 'От: ' + ({kitty:'Кошечки',polechka:'Полечки',both:''})[task.createdBy] : ''
       $('fromLine').style.display = task.createdBy ? 'block' : 'none'
-      // v2.5.4: блока приоритета нет; срочная → «Срочная 🔥» вместо «напомню: …»
-      // (раньше setTaskInFrame дёргал toLine/categoryLine/priorityLine,
-      // которых с v2.4.2 нет в DOM — TypeError, переключение тасков молчало)
-      let rem = 'Напомню через 5 минут!'
+      // v2.5.5: зеркало reminderLabel из index.html
+      let rem = ''
       if (task.priority === 'urgent') rem = 'Срочная 🔥'
       else if (task.remindPaused) rem = '😴 напоминания на паузе'
+      else if (task.remindEvery5Min) rem = '🔔 каждые 5 мин'
       else if (task.dueAt) {
         const dt = new Date(task.dueAt)
-        rem = '⏰ напомню: ' + dt.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-      }
+        rem = '⏰ напомню: ' + dt.toLocaleString('ru-RU', {
+          timeZone: 'Europe/Moscow',
+          day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        })
+      } else if (task.recurrence === 'daily') rem = '🔁 каждый день'
+      else if (task.recurrence === 'weekly') rem = '🔁 по дням'
+      else if (task.recurrence === 'monthly') rem = '🔁 каждый месяц'
+      else if (task.recurrence === 'yearly') rem = '🔁 каждый год'
       $('reminder').textContent = rem
     }
   }

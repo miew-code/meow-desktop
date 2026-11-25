@@ -1512,21 +1512,20 @@ async function pollWidgets() {
     lastTasksCache = visibleTasks
 
     // Создать виджеты для новых задач (todo или in_progress)
-    // v2.3.1: виджеты открываются автоматически ТОЛЬКО для:
-    //   - urgent задач (приоритет 'срочная')
-    //   - normal задач с dueAt в ближайшие 24 часа
-    // Остальные (normal без дедлайна или с далёким дедлайном) — в кэше,
-    // но виджеты не открываются автоматически. Их можно открыть через
-    // tray → 'Показать все виджеты'.
-    // Уже открытые виджеты НЕ закрываем (если пользователь сам открыл —
-    // пусть висит, пока не выполнит или не закроет вручную).
+    // v2.5.5: автооткрытие под модель meow-app:
+    //   - urgent / remindEvery5Min (nag)
+    //   - recurrence (daily/weekly/…) — таблетки и т.п.
+    //   - dueAt в ближайшие 24ч (включая просроченные)
+    // Остальные — в кэше; tray → «Показать все виджеты».
+    // Уже открытые НЕ закрываем.
     const DAY_MS = 24 * 60 * 60 * 1000
     const shouldAutoOpen = (t) => {
-      if (t.priority === 'urgent') return true
+      if (t.priority === 'urgent' || t.remindEvery5Min) return true
+      if (t.recurrence) return true
       if (t.dueAt) {
         const due = new Date(t.dueAt).getTime()
         const diff = due - Date.now()
-        return diff < DAY_MS  // дедлайн в ближайшие 24ч (включая просроченные)
+        return diff < DAY_MS
       }
       return false
     }

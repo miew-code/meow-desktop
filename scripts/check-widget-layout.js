@@ -112,19 +112,28 @@ const fillAndMeasure = () => {
   $('title').textContent = task.title
   $('description').textContent = task.description; $('description').style.display = 'block'
   $('fromLine').textContent = 'От: Полечки'; $('fromLine').style.display = 'block'
-  // v2.5.4: как в renderTask — приоритетного блока нет, срочная занимает строку reminder
-  let rem
+  // v2.5.5: как reminderLabel в widget/index.html (МСК, без дефолтного nag)
+  let rem = ''
   if (task.priority === 'urgent') {
     rem = 'Срочная 🔥'
   } else if (task.remindPaused) {
     rem = '😴 напоминания на паузе'
+  } else if (task.remindEvery5Min) {
+    rem = '🔔 каждые 5 мин'
   } else if (task.dueAt) {
     const d = new Date(task.dueAt)
     rem = '⏰ напомню: ' + d.toLocaleString('ru-RU', {
+      timeZone: 'Europe/Moscow',
       day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
     })
-  } else {
-    rem = 'Напомню через 5 минут!'
+  } else if (task.recurrence === 'daily') {
+    rem = '🔁 каждый день'
+  } else if (task.recurrence === 'weekly') {
+    rem = '🔁 по дням'
+  } else if (task.recurrence === 'monthly') {
+    rem = '🔁 каждый месяц'
+  } else if (task.recurrence === 'yearly') {
+    rem = '🔁 каждый год'
   }
   $('reminder').textContent = rem
 
