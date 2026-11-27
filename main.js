@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage, dialog, screen } = require('electron')
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, safeStorage, dialog, screen, session } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')          // sha256 сверки скачанного exe (если сервер отдаёт)
@@ -231,7 +231,16 @@ function createWindow() {
   })
 
   stampWindowsIdentity(mainWindow)
-  mainWindow.loadURL(MEOW_API)
+  // Борда — SPA с хэшированными бандлами; HTTP-кэш Electron часто держит
+  // старый JS после деплоя miew.ru → «на сайте уже ок, в десктопе обрезано».
+  // Чистим кэш сессии перед каждой загрузкой окна.
+  const boardSession = mainWindow.webContents.session || session.defaultSession
+  boardSession
+    .clearCache()
+    .catch((e) => console.warn('[main] clearCache', e))
+    .finally(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(MEOW_API)
+    })
 
   // B7: если miew.ru недоступен — показываем сообщение об ошибке вместо белого экрана
   mainWindow.webContents.on('did-fail-load', (_e, errorCode, errorDescription, _url, isMainFrame) => {
