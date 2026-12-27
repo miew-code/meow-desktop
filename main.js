@@ -1029,6 +1029,49 @@ function removeWidgetState(taskId) {
   }
 }
 
+// v2.5.7: «Убрать со стола» раньше не отличалось от программного закрытия —
+// pollWidgets (тик раз в 30с, плюс любой widget:refresh / «Отложить» /
+// «Выполнено» зовут pollWidgets немедленно) видел «задача всё ещё todo,
+// shouldAutoOpen проходит, виджета нет» и пересоздавал окно. Виджет
+// «возвращался» через пару секунд. Теперь отказ пользователя хранится
+// отдельно (userData/widget-dismissed.json, taskId → время отказа):
+//   - pollWidgets не автооткрывает dismissed-задачи;
+//   - отказ снимается, когда задача выполнена/исчезла из todo
+//     (recurrence-задача откроется в свой следующий цикл) или когда
+//     пользователь явно попросил показать виджет (кнопка StickyNote
+//     на борде / трей «Показать все виджеты»).
+function getDismissedPath() {
+  return path.join(app.getPath('userData'), 'widget-dismissed.json')
+}
+function loadDismissed() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(getDismissedPath(), 'utf8'))
+    return raw && typeof raw === 'object' ? raw : {}
+  } catch {
+    return {}
+  }
+}
+function dismissWidget(taskId) {
+  try {
+    const all = loadDismissed()
+    all[String(taskId)] = new Date().toISOString()
+    fs.writeFileSync(getDismissedPath(), JSON.stringify(all, null, 2))
+  } catch (e) {
+    console.error('[widget-dismissed] save error', e)
+  }
+}
+function undismissWidget(taskId) {
+  try {
+    const all = loadDismissed()
+    if (Object.prototype.hasOwnProperty.call(all, String(taskId))) {
+      delete all[String(taskId)]
+      fs.writeFileSync(getDismissedPath(), JSON.stringify(all, null, 2))
+    }
+  } catch (e) {
+    console.error('[widget-dismissed] remove error', e)
+  }
+}
+
 function createWidget(taskId, initialTask) {
   if (widgetWindows.has(taskId)) return // уже открыт
 
@@ -1194,7 +1237,11 @@ function createWidget(taskId, initialTask) {
     items.push({ type: 'separator' })
     items.push({
       label: '🚪 Убрать со стола',
-      click: () => widget.close(),
+      // v2.5.7: запоминаем отказ — иначе pollWidgets пересоздаст виджет
+      click: () => {
+        dismissWidget(taskId)
+        widget.close()
+      },
     })
 
     const menu = Menu.buildFromTemplate(items)
@@ -1334,6 +1381,9 @@ ipcMain.on('close-widget', (event) => {
   if (win) {
     for (const [tid, w] of widgetWindows) {
       if (w === win) {
+        // v2.5.7: это закрытие по кнопке пользователя — запоминаем отказ,
+        // чтобы pollWidgets не открыл виджет заново через полминуты
+        dismissWidget(tid)
         widgetWindows.delete(tid)
         break
       }
@@ -1349,6 +1399,8 @@ ipcMain.on('close-widget', (event) => {
 // pollWidgets (household, todo/in_progress, исполнитель «я» или «Общая»).
 ipcMain.on('board:show-widget', (event, taskId) => {
   if (!taskId) return
+  // v2.5.7: явная просьба показать — снимаем прошлый отказ («убрал со стола»)
+  undismissWidget(taskId)
   // Ищем задачу в кэше
   const task = lastTasksCache.find(t => String(t.id) === String(taskId))
   if (!task) {
@@ -1539,9 +1591,13 @@ async function pollWidgets() {
       return false
     }
 
+    // v2.5.7: задачи, убранные со стола пользователем («Убрать со стола»),
+    // не автооткрываем — иначе виджет «возвращался» через пару секунд
+    const dismissed = loadDismissed()
+
     // Создать виджеты только для подходящих задач (если ещё не открыты)
     for (const task of visibleTasks) {
-      if (!widgetWindows.has(task.id) && shouldAutoOpen(task)) {
+      if (!widgetWindows.has(task.id) && !dismissed[String(task.id)] && shouldAutoOpen(task)) {
         createWidget(task.id, task)
       }
     }
@@ -1556,6 +1612,9 @@ async function pollWidgets() {
         // v2.4.3: задача выполнена/удалена — удаляем сохранённую позицию,
         // чтобы при пересоздании такой же задачи виджет встал на дефолтное место.
         removeWidgetState(taskId)
+        // v2.5.7: отказ («убрал со стола») больше не актуален — задача
+        // выполнена/исчезла; recurrence-задача откроется в свой следующий цикл
+        undismissWidget(taskId)
       } else if (!win.webContents.isLoading()) {
         // B10: пушим актуальные данные в уже загруженный виджет
         win.webContents.send('task:update', stillVisible)
@@ -1597,6 +1656,8 @@ async function buildTrayMenu() {
             existing.focus()
           } else {
             widgetWindows.delete(task.id)
+            // v2.5.7: явная просьба показать — снимаем отказ, если был
+            undismissWidget(task.id)
             createWidget(task.id, task)
           }
         }
