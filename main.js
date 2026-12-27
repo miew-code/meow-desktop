@@ -1573,20 +1573,25 @@ async function pollWidgets() {
     lastTasksCache = visibleTasks
 
     // Создать виджеты для новых задач (todo или in_progress)
-    // v2.5.5: автооткрытие под модель meow-app:
-    //   - urgent / remindEvery5Min (nag)
-    //   - recurrence (daily/weekly/…) — таблетки и т.п.
-    //   - dueAt в ближайшие 24ч (включая просроченные)
+    // v2.5.8: автооткрытие синхронно напоминалке meow-app (reminder-rules):
+    //   - urgent — сразу;
+    //   - remindEvery5Min (nag) — nag стартует с dueAt («5 мин с …»);
+    //     нет dueAt или уже просрочено — сразу;
+    //   - recurrence (daily/weekly/…) — сразу, таблетки и т.п.;
+    //   - dueAt — в момент напоминания (= dueAt, включая просроченные).
+    //     До v2.5.8 открывались за 24ч — «уборка ЦЗ» висела на столе задолго
+    //     до 20:58, хотя напоминалка в meow-app молчала.
     // Остальные — в кэше; tray → «Показать все виджеты».
     // Уже открытые НЕ закрываем.
-    const DAY_MS = 24 * 60 * 60 * 1000
     const shouldAutoOpen = (t) => {
-      if (t.priority === 'urgent' || t.remindEvery5Min) return true
+      if (t.priority === 'urgent') return true
+      if (t.remindEvery5Min) {
+        if (!t.dueAt) return true
+        return new Date(t.dueAt).getTime() <= Date.now()
+      }
       if (t.recurrence) return true
       if (t.dueAt) {
-        const due = new Date(t.dueAt).getTime()
-        const diff = due - Date.now()
-        return diff < DAY_MS
+        return new Date(t.dueAt).getTime() <= Date.now()
       }
       return false
     }
